@@ -1,6 +1,6 @@
 import * as z from 'zod'
 import { AGENT_CHAT_PERMISSION_MODES } from '../agent-launch/permissions/agent-chat-permission-mode'
-import { BOT_AVATAR_FILE } from '../bot-avatar'
+import { BOT_AVATAR_FILE, isUploadAvatar } from '../bot-avatar'
 import type { Automation } from '../automations/automation-definition'
 import type { AutomationBotTarget } from '../automation-bot-target'
 import {
@@ -284,7 +284,10 @@ export function botDirectorySnapshot(
       agent: bot.agent,
       ...(bot.launch ? { launch: bot.launch } : {}),
       ...(bot.permissionMode ? { permissionMode: bot.permissionMode } : {}),
-      ...(bot.avatar !== undefined ? { avatar: bot.avatar } : {}),
+      // An upload ships as avatar.png; the applier reads the sentinel, not the local upload version.
+      ...(bot.avatar !== undefined
+        ? { avatar: isUploadAvatar(bot.avatar) ? 'image:avatar.png' : bot.avatar }
+        : {}),
       ...(bot.avatarColor !== undefined ? { avatarColor: bot.avatarColor } : {}),
       ...(bot.avatarOutfit !== undefined ? { avatarOutfit: bot.avatarOutfit } : {}),
       notifications: bot.notifications,

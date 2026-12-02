@@ -63,4 +63,11 @@ describe('bot directory format', () => {
     expect(automations[0]?.resultsTo).toEqual({ kind: 'slack-channel', label: '#help' })
     expect(JSON.stringify(automations)).not.toContain('C1')
   })
+
+  it('exports uploaded avatars as the avatar.png sentinel', () => {
+    const uploaded = makeTestBot({ avatar: 'upload:abc123' })
+    expect(botDirectorySnapshot(uploaded, [], []).snapshot.avatar).toBe('image:avatar.png')
+    const mascot = makeTestBot({ avatar: 'mascot:A1' })
+    expect(botDirectorySnapshot(mascot, [], []).snapshot.avatar).toBe('mascot:A1')
+  })
 })
