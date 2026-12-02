@@ -4,6 +4,7 @@ import { isAbsolute, join, relative, resolve } from 'node:path'
 import type { Bot } from '../../../shared/bot-types'
 import { isBotAvatarImage } from '../../../shared/bot-avatar'
 import { scanBotText } from '../../../shared/bots/bot-text-scan'
+import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
 import {
   BOT_DIRECTORY_AUTOMATIONS_FILE,
   BOT_DIRECTORY_KIND,
@@ -70,6 +71,22 @@ async function readTextFile(
     path,
     bytes,
     text: Buffer.from(text, 'utf8').equals(bytes) ? text : null
+  }
+}
+
+async function readMetadataText(path: string): Promise<string> {
+  const file = await readTextFile(path)
+  return file.bytes.toString('utf8')
+}
+
+async function readOptionalMetadataText(path: string): Promise<string | null> {
+  try {
+    return await readMetadataText(path)
+  } catch (error) {
+    if (errnoCodeOrUnknown(error) === 'ENOENT') {
+      return null
+    }
+    throw error
   }
 }
 
@@ -200,7 +217,7 @@ export async function scanBotDirectory(
   options: BotDirectoryScanOptions
 ): Promise<BotDirectoryScanResult> {
   const dir = await realpath(resolve(options.dir)).catch(() => resolve(options.dir))
-  const manifestText = await readFile(join(dir, BOT_DIRECTORY_MANIFEST_FILE), 'utf8')
+  const manifestText = await readMetadataText(join(dir, BOT_DIRECTORY_MANIFEST_FILE))
   const manifest = BotDirectoryManifestSchema.parse(JSON.parse(manifestText))
   if (manifest.kind !== BOT_DIRECTORY_KIND) {
     throw new Error('Not a bot directory export')
@@ -215,13 +232,19 @@ export async function scanBotDirectory(
     existingFiles.set(bot.id, await readExistingFiles(options.botsRoot, bot.folder))
   }
   for (const entry of manifest.bots) {
-    const home = resolve(join(dir, ...entry.path.split('/')))
-    if (!inside(dir, home)) {
-      rows.push(invalidRow(entry, home, 'The manifest path leaves the export folder'))
+    const lexicalHome = resolve(join(dir, ...entry.path.split('/')))
+    if (!inside(dir, lexicalHome)) {
+      rows.push(invalidRow(entry, lexicalHome, 'The manifest path leaves the export folder'))
       continue
     }
+    let home = lexicalHome
     try {
-      const snapshotRaw = JSON.parse(await readFile(join(home, 'bot.json'), 'utf8'))
+      home = await realpath(lexicalHome)
+      // A linked bot folder or bots/ directory must not resolve outside the export.
+      if (!inside(dir, home)) {
+        throw new InvalidSnapshot('The bot home links outside the export folder')
+      }
+      const snapshotRaw = JSON.parse(await readMetadataText(join(home, 'bot.json')))
       const snapshot = BotDirectorySnapshotSchema.parse(snapshotRaw)
       if (snapshot.schemaVersion > BOT_DIRECTORY_SCHEMA_VERSION) {
         throw new InvalidSnapshot('This bot snapshot was made by a newer Orca')
@@ -236,10 +259,9 @@ export async function scanBotDirectory(
         throw new InvalidSnapshot('avatar.png is not an avatar')
       }
       // Older and hand-made exports may omit automations.json.
-      const automationsRaw = await readFile(
-        join(home, BOT_DIRECTORY_AUTOMATIONS_FILE),
-        'utf8'
-      ).catch(() => null)
+      const automationsRaw = await readOptionalMetadataText(
+        join(home, BOT_DIRECTORY_AUTOMATIONS_FILE)
+      )
       const automations =
         automationsRaw === null
           ? []
