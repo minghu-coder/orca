@@ -334,6 +334,8 @@ module.exports = {
     '!.cache{,/**/*}',
     '!.tmp{,/**/*}',
     '!.superpowers{,/**/*}',
+    '!dist{,/**/*}',
+    '!dist-build*{,/**/*}',
     '!.anti-slop-plugin{,/**/*}',
     '!.mcp.json',
     '!docs{,/**/*}',
