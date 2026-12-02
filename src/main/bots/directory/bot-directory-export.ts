@@ -7,6 +7,7 @@ import type { Bot } from '../../../shared/bot-types'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import { isBotAvatarImage } from '../../../shared/bot-avatar'
 import { scanBotText } from '../../../shared/bots/bot-text-scan'
+import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
 import {
   BOT_DIRECTORY_AUTOMATIONS_FILE,
   BOT_DIRECTORY_BOTS_DIR,
@@ -36,6 +37,7 @@ export type BotDirectoryExportOptions = {
   strict?: boolean
   force?: boolean
   prune?: boolean
+  isFiltered?: boolean
 }
 
 export type BotDirectoryExportResult = {
@@ -193,8 +195,28 @@ async function exportOne(
     join(temporary, BOT_DIRECTORY_AUTOMATIONS_FILE),
     serializeBotDirectoryJson(botDirectoryAutomationsFile(built.automations))
   )
-  await rm(dest, { recursive: true, force: true })
-  await rename(temporary, dest)
+  // Swap by rename so a failure before the second rename leaves the prior snapshot in place.
+  const backup = join(options.dir, BOT_DIRECTORY_BOTS_DIR, `.old-${bot.folder}-${randomUUID()}`)
+  let backedUp = false
+  try {
+    await rename(dest, backup)
+    backedUp = true
+  } catch (error) {
+    if (errnoCodeOrUnknown(error) !== 'ENOENT') {
+      throw error
+    }
+  }
+  try {
+    await rename(temporary, dest)
+  } catch (error) {
+    if (backedUp) {
+      await rename(backup, dest).catch(() => undefined)
+    }
+    throw error
+  }
+  if (backedUp) {
+    await rm(backup, { recursive: true, force: true })
+  }
   return { botId: bot.id, folder: bot.folder, files: files.length + 2, warnings }
 }
 
@@ -220,10 +242,14 @@ export async function exportBotDirectory(
     .map((entry) => entry.folder)
     .filter((folder) => !options.bots.some((bot) => bot.folder === folder))
   if (options.prune === true) {
-    for (const folder of stale) {
-      const dest = join(dir, BOT_DIRECTORY_BOTS_DIR, folder)
-      if ((await readSnapshotKind(dest)) === 'snapshot') {
-        await rm(dest, { recursive: true, force: true })
+    if (options.isFiltered === true) {
+      warnings.push('prune skipped: this export is filtered')
+    } else {
+      for (const folder of stale) {
+        const dest = join(dir, BOT_DIRECTORY_BOTS_DIR, folder)
+        if ((await readSnapshotKind(dest)) === 'snapshot') {
+          await rm(dest, { recursive: true, force: true })
+        }
       }
     }
   }
@@ -233,20 +259,21 @@ export async function exportBotDirectory(
       .map((bot) => bot.folder)
   )
   const carried = (previous?.bots ?? []).filter((entry) => failedFolders.has(entry.folder))
+  const entries = [
+    ...exported.map((entry) => ({
+      folder: entry.folder,
+      name: options.bots.find((bot) => bot.id === entry.botId)?.name ?? entry.folder,
+      sourceId: entry.botId,
+      path: `${BOT_DIRECTORY_BOTS_DIR}/${entry.folder}`
+    })),
+    ...carried
+  ].sort((a, b) => a.folder.localeCompare(b.folder, 'en'))
   const manifest = {
     kind: BOT_DIRECTORY_KIND,
     schemaVersion: BOT_DIRECTORY_SCHEMA_VERSION,
     orcaVersion: options.orcaVersion,
     exportedAt: new Date(options.now).toISOString(),
-    bots: [
-      ...exported.map((entry) => ({
-        folder: entry.folder,
-        name: options.bots.find((bot) => bot.id === entry.botId)?.name ?? entry.folder,
-        sourceId: entry.botId,
-        path: `${BOT_DIRECTORY_BOTS_DIR}/${entry.folder}`
-      })),
-      ...carried
-    ]
+    bots: entries
   }
   await writeAtomically(join(dir, BOT_DIRECTORY_MANIFEST_FILE), serializeBotDirectoryJson(manifest))
   return { manifestPath: join(dir, BOT_DIRECTORY_MANIFEST_FILE), exported, failed, stale, warnings }
