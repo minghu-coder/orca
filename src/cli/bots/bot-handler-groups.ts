@@ -142,6 +142,11 @@ export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
     load: async () => (await import('../google/google-write.js')).GOOGLE_WRITE_HANDLERS
   },
   {
+    name: 'bot-directory',
+    keys: ['bot export', 'bot import dir'],
+    load: async () => (await import('./bot-directory.js')).BOT_DIRECTORY_HANDLERS
+  },
+  {
     name: 'slack',
     keys: [
       'slack find',
