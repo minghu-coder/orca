@@ -52,7 +52,7 @@ export type BotDirectoryApplyResult = {
   needsAttention: { rowId: string; kind: string; name: string }[]
 }
 
-const errorText = (error: unknown): string =>
+const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error)
 
 function resultsToOf(
@@ -129,11 +129,8 @@ async function writeFiles(
     await rm(join(home, ...path.split('/')), { force: true })
   }
   if (prune) {
-    const kept = new Set(
-      row.files
-        .filter((file) => file.path.startsWith('skills/'))
-        .map((file) => file.path.split('/')[1])
-    )
+    const skillFiles = row.files.filter((file) => file.path.startsWith('skills/'))
+    const kept = new Set(skillFiles.map((file) => file.path.split('/')[1]))
     for (const name of await deps.filesystem.listNames(join(home, 'skills'))) {
       if (!kept.has(name)) {
         await rm(join(home, 'skills', name), { recursive: true, force: true })
@@ -245,6 +242,12 @@ export async function applyBotDirectoryPlan(
           ...(row.snapshot.avatarColor ? { avatarColor: row.snapshot.avatarColor } : {}),
           ...(row.snapshot.avatarOutfit ? { avatarOutfit: row.snapshot.avatarOutfit } : {})
         })
+        // Create takes no notifications, Look around or Tidy-up: a fresh-machine import would lose them.
+        made = await deps.bots.update(made.id, {
+          notifications: row.snapshot.notifications,
+          ...(row.snapshot.lookAround ? { lookAround: row.snapshot.lookAround } : {}),
+          ...(row.snapshot.tidyUp ? { tidyUp: row.snapshot.tidyUp } : {})
+        })
       } else {
         if (!row.match) {
           throw new Error('No bot to update')
@@ -263,8 +266,7 @@ export async function applyBotDirectoryPlan(
       const bot = made
       const prune = decision.prune === true
       await writeFiles(deps, bot, row, prune)
-      const avatar = row.files.find((file) => file.path === BOT_AVATAR_FILE)
-      if (avatar) {
+      if (row.files.some((file) => file.path === BOT_AVATAR_FILE)) {
         const bytes = await readFile(join(row.sourcePath, BOT_AVATAR_FILE)).catch(() => null)
         if (bytes) {
           await deps.bots.setAvatarImage(bot.id, bytes)
@@ -304,7 +306,7 @@ export async function applyBotDirectoryPlan(
       if (decision.action === 'create' && made) {
         await deps.bots.delete({ botId: made.id, deleteFolder: true }).catch(() => undefined)
       }
-      result.failed.push({ rowId: decision.rowId, error: errorText(error) })
+      result.failed.push({ rowId: decision.rowId, error: messageOf(error) })
     }
   }
   return result
