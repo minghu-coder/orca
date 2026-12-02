@@ -28257,6 +28257,34 @@
     "terminalUnverifiable": "Orca couldn't check whether the WSL distro {{distro}} is running, so it didn't start this terminal. Start the distro, then try again."
   },
   "bots": {
+    "directory": {
+      "title": "Bots",
+      "chooseFolder": "Choose folder…",
+      "paletteLine": "Bots",
+      "rowSummary": "{{status}} · {{files}} files · {{automations}} automations",
+      "action": {
+        "skip": "Skip",
+        "create": "Create",
+        "update": "Update"
+      },
+      "export": {
+        "title": "Export bots to a folder",
+        "includeGenerated": "Include generated files (AGENTS.md, CLAUDE.md, import/)",
+        "strict": "Fail a bot whose files look like they hold a secret",
+        "run": "Export",
+        "done": "Exported {{count}} bots to {{dir}}",
+        "palette": "Export bots to a folder",
+        "menu": "Export bots to a folder…"
+      },
+      "import": {
+        "title": "Import bots from a folder",
+        "prune": "Delete files and automations the snapshot does not have",
+        "run": "Apply",
+        "done": "Created {{created}}, updated {{updated}}, skipped {{skipped}}",
+        "palette": "Import bots from a folder",
+        "menu": "Import bots from a folder…"
+      }
+    },
     "row": {
       "deleteTitle": "Delete {{name}}?",
       "deleteDescription": "Its folder stays at {{path}}, with its soul and memory.",
