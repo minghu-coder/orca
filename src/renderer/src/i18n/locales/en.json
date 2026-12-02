@@ -28267,12 +28267,23 @@
         "create": "Create",
         "update": "Update"
       },
+      "status": {
+        "conflict": "Conflict",
+        "invalid": "Invalid"
+      },
+      "needsAttention": {
+        "connector": "Connect {{name}}",
+        "automationTarget": "Choose a target for the automation {{name}}"
+      },
       "export": {
         "title": "Export bots to a folder",
         "includeGenerated": "Include generated files (AGENTS.md, CLAUDE.md, import/)",
         "strict": "Fail a bot whose files look like they hold a secret",
         "run": "Export",
         "done": "Exported {{count}} bots to {{dir}}",
+        "failed": "Could not export",
+        "stale": "Not in this export",
+        "warnings": "Warnings",
         "palette": "Export bots to a folder",
         "menu": "Export bots to a folder…"
       },
@@ -28281,6 +28292,10 @@
         "prune": "Delete files and automations the snapshot does not have",
         "run": "Apply",
         "done": "Created {{created}}, updated {{updated}}, skipped {{skipped}}",
+        "expires": "This plan expires at {{time}}",
+        "failed": "Could not import",
+        "warnings": "Warnings",
+        "needsAttention": "Needs attention",
         "palette": "Import bots from a folder",
         "menu": "Import bots from a folder…"
       }
