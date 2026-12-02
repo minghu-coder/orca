@@ -25,6 +25,23 @@ type StoredPlan = {
 
 const PLANS = new Map<string, StoredPlan>()
 const PLAN_TTL_MS = 10 * 60_000
+const MAX_STORED_PLANS = 32
+
+// A stored plan keeps a scan's rows, file text included, so expired plans must not linger.
+function sweepPlans(now: number): void {
+  for (const [planId, plan] of PLANS) {
+    if (plan.expiresAt <= now) {
+      PLANS.delete(planId)
+    }
+  }
+  while (PLANS.size > MAX_STORED_PLANS) {
+    const oldest = [...PLANS].sort((a, b) => a[1].expiresAt - b[1].expiresAt)[0]
+    if (!oldest) {
+      break
+    }
+    PLANS.delete(oldest[0])
+  }
+}
 
 function storedPlan(planId: string): StoredPlan {
   const plan = PLANS.get(planId)
@@ -79,6 +96,7 @@ export const BOT_DIRECTORY_METHODS = [
     handler: async (params, context) => {
       ownerOnly(context, 'Only your owner imports bots.')
       context.runtime.bots.assertEnabled()
+      sweepPlans(Date.now())
       const scanned = await scanBotDirectory({
         dir: params.dir,
         bots: context.runtime.bots.list(),
@@ -99,6 +117,7 @@ export const BOT_DIRECTORY_METHODS = [
       const planId = randomUUID()
       const expiresAt = Date.now() + PLAN_TTL_MS
       PLANS.set(planId, { expiresAt, rows, exportedAt: scanned.exportedAt })
+      sweepPlans(Date.now())
       return {
         planId,
         expiresAt,
@@ -115,6 +134,7 @@ export const BOT_DIRECTORY_METHODS = [
     handler: async (params, context) => {
       ownerOnly(context, 'Only your owner imports bots.')
       context.runtime.bots.assertEnabled()
+      sweepPlans(Date.now())
       const plan = storedPlan(params.planId)
       PLANS.delete(params.planId)
       const chats = runtimeBotChats(context.runtime)

@@ -1,22 +1,17 @@
 // Reading an export directory: validate every path, then plan each bot as create, update, conflict or invalid.
-import { lstat, readdir, readFile, realpath } from 'node:fs/promises'
+import { realpath } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 import type { Bot } from '../../../shared/bot-types'
 import { isBotAvatarImage } from '../../../shared/bot-avatar'
 import { scanBotText } from '../../../shared/bots/bot-text-scan'
-import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
 import {
   BOT_DIRECTORY_AUTOMATIONS_FILE,
   BOT_DIRECTORY_KIND,
   BOT_DIRECTORY_MANIFEST_FILE,
-  BOT_DIRECTORY_MAX_BOT_BYTES,
-  BOT_DIRECTORY_MAX_FILE_BYTES,
-  BOT_DIRECTORY_MAX_FILES,
   BOT_DIRECTORY_SCHEMA_VERSION,
   BotDirectoryAutomationsFileSchema,
   BotDirectoryManifestSchema,
   BotDirectorySnapshotSchema,
-  botDirectoryFileRole,
   type BotDirectoryAutomation,
   type BotDirectorySnapshot
 } from '../../../shared/bots/bot-directory-format'
@@ -26,6 +21,14 @@ import {
   matchBotDirectorySnapshot,
   type BotDirectoryRow
 } from '../../../shared/bots/bot-directory-plan'
+import {
+  InvalidSnapshot,
+  ScanLimitExceeded,
+  readOptionalSnapshotMetadataText,
+  readSnapshotMetadataText,
+  walkSnapshotFiles,
+  type ScanBudget
+} from './bot-directory-snapshot-files'
 
 export type BotDirectoryScanOptions = {
   dir: string
@@ -41,8 +44,6 @@ export type BotDirectoryScanResult = {
   warnings: string[]
 }
 
-class InvalidSnapshot extends Error {}
-
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
@@ -50,91 +51,6 @@ function errorText(error: unknown): string {
 function inside(root: string, target: string): boolean {
   const path = relative(root, target)
   return path === '' || (!path.startsWith('..') && !isAbsolute(path))
-}
-
-async function readTextFile(
-  path: string
-): Promise<{ path: string; text: string | null; bytes: Buffer }> {
-  const stat = await lstat(path)
-  if (stat.isSymbolicLink()) {
-    throw new InvalidSnapshot(`${path} is a symbolic link`)
-  }
-  if (!stat.isFile()) {
-    throw new InvalidSnapshot(`${path} is not a file`)
-  }
-  if (stat.size > BOT_DIRECTORY_MAX_FILE_BYTES) {
-    throw new InvalidSnapshot(`${path} is too large`)
-  }
-  const bytes = await readFile(path)
-  const text = bytes.toString('utf8')
-  return {
-    path,
-    bytes,
-    text: Buffer.from(text, 'utf8').equals(bytes) ? text : null
-  }
-}
-
-async function readMetadataText(path: string): Promise<string> {
-  const file = await readTextFile(path)
-  return file.bytes.toString('utf8')
-}
-
-async function readOptionalMetadataText(path: string): Promise<string | null> {
-  try {
-    return await readMetadataText(path)
-  } catch (error) {
-    if (errnoCodeOrUnknown(error) === 'ENOENT') {
-      return null
-    }
-    throw error
-  }
-}
-
-async function walkFiles(
-  home: string
-): Promise<{ path: string; bytes: Buffer; text: string | null }[]> {
-  const files: { path: string; bytes: Buffer; text: string | null }[] = []
-  let total = 0
-  const walk = async (dir: string): Promise<void> => {
-    const entries = await readdir(join(home, dir || '.'), { withFileTypes: true })
-    for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name, 'en'))) {
-      const path = dir ? `${dir}/${entry.name}` : entry.name
-      if (path === 'bot.json' || path === BOT_DIRECTORY_AUTOMATIONS_FILE) {
-        continue
-      }
-      const absolute = join(home, path)
-      const stat = await lstat(absolute)
-      if (stat.isSymbolicLink()) {
-        throw new InvalidSnapshot(`${path} is a symbolic link`)
-      }
-      if (stat.isDirectory()) {
-        const isSnapshotDir =
-          path === 'memory' ||
-          path.startsWith('memory/') ||
-          path === 'skills' ||
-          path.startsWith('skills/')
-        if (isSnapshotDir) {
-          await walk(path)
-        }
-        continue
-      }
-      const role = botDirectoryFileRole(path)
-      if (!role || role === 'generated') {
-        continue
-      }
-      const file = await readTextFile(absolute)
-      total += file.bytes.length
-      if (total > BOT_DIRECTORY_MAX_BOT_BYTES) {
-        throw new InvalidSnapshot('The bot is too large')
-      }
-      files.push({ path, bytes: file.bytes, text: file.text })
-      if (files.length > BOT_DIRECTORY_MAX_FILES) {
-        throw new InvalidSnapshot('The bot has too many files')
-      }
-    }
-  }
-  await walk('')
-  return files
 }
 
 function refuseSkillsWithoutManifest(files: readonly { path: string }[]): void {
@@ -155,7 +71,7 @@ async function readExistingFiles(
   folder: string
 ): Promise<{ path: string; text: string | null }[]> {
   const home = join(botsRoot, folder)
-  const files = await walkFiles(home).catch(() => [])
+  const files = await walkSnapshotFiles(home).catch(() => [])
   return files.map((file) => ({ path: file.path, text: file.text }))
 }
 
@@ -217,7 +133,7 @@ export async function scanBotDirectory(
   options: BotDirectoryScanOptions
 ): Promise<BotDirectoryScanResult> {
   const dir = await realpath(resolve(options.dir)).catch(() => resolve(options.dir))
-  const manifestText = await readMetadataText(join(dir, BOT_DIRECTORY_MANIFEST_FILE))
+  const manifestText = await readSnapshotMetadataText(join(dir, BOT_DIRECTORY_MANIFEST_FILE))
   const manifest = BotDirectoryManifestSchema.parse(JSON.parse(manifestText))
   if (manifest.kind !== BOT_DIRECTORY_KIND) {
     throw new Error('Not a bot directory export')
@@ -227,6 +143,7 @@ export async function scanBotDirectory(
   }
   const rows: BotDirectoryRow[] = []
   const warnings: string[] = []
+  const budget: ScanBudget = { bytes: 0, files: 0 }
   const existingFiles = new Map<string, { path: string; text: string | null }[]>()
   for (const bot of options.bots) {
     existingFiles.set(bot.id, await readExistingFiles(options.botsRoot, bot.folder))
@@ -244,7 +161,7 @@ export async function scanBotDirectory(
       if (!inside(dir, home)) {
         throw new InvalidSnapshot('The bot home links outside the export folder')
       }
-      const snapshotRaw = JSON.parse(await readMetadataText(join(home, 'bot.json')))
+      const snapshotRaw = JSON.parse(await readSnapshotMetadataText(join(home, 'bot.json')))
       const snapshot = BotDirectorySnapshotSchema.parse(snapshotRaw)
       if (snapshot.schemaVersion > BOT_DIRECTORY_SCHEMA_VERSION) {
         throw new InvalidSnapshot('This bot snapshot was made by a newer Orca')
@@ -252,14 +169,14 @@ export async function scanBotDirectory(
       if (snapshot.folder !== entry.folder) {
         throw new InvalidSnapshot('Folder does not match the manifest')
       }
-      const files = await walkFiles(home)
+      const files = await walkSnapshotFiles(home, budget)
       refuseSkillsWithoutManifest(files)
       const avatar = files.find((file) => file.path === 'avatar.png')
       if (avatar && !isBotAvatarImage(avatar.bytes)) {
         throw new InvalidSnapshot('avatar.png is not an avatar')
       }
       // Older and hand-made exports may omit automations.json.
-      const automationsRaw = await readOptionalMetadataText(
+      const automationsRaw = await readOptionalSnapshotMetadataText(
         join(home, BOT_DIRECTORY_AUTOMATIONS_FILE)
       )
       const automations =
@@ -289,6 +206,9 @@ export async function scanBotDirectory(
         })
       )
     } catch (error) {
+      if (error instanceof ScanLimitExceeded) {
+        throw error
+      }
       rows.push(invalidRow(entry, home, errorText(error)))
     }
   }

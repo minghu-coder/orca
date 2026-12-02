@@ -6,6 +6,7 @@ export type BotDirectoryAutomationUpdate = {
   prompt?: string
   on?: AutomationEventTrigger[]
   rrule?: string
+  dtstart?: number
   timezone?: string
   timezoneExplicit?: boolean
   enabled?: boolean

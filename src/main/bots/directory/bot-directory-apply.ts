@@ -1,20 +1,12 @@
 // Applying a scanned plan: create or update each bot, write its files, then restore tools and automations.
-import { randomUUID } from 'node:crypto'
 import { readFile, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { BOT_AVATAR_FILE } from '../../../shared/bot-avatar'
 import type { Bot } from '../../../shared/bot-types'
 import type { BotToolServer } from '../../../shared/bot-tools'
 import type { Automation } from '../../../shared/automations/automation-definition'
-import {
-  EVENT_ONLY_SCHEDULE,
-  type AutomationEventTrigger
-} from '../../../shared/automation-event-triggers'
-import type { AutomationBotResultsTo } from '../../../shared/automation-bot-target'
-import type {
-  BotDirectoryAutomation,
-  BotDirectorySnapshot
-} from '../../../shared/bots/bot-directory-format'
+import { EVENT_ONLY_SCHEDULE, isWebhookTrigger } from '../../../shared/automation-event-triggers'
+import type { BotDirectorySnapshot } from '../../../shared/bots/bot-directory-format'
 import {
   botDirectoryRemovals,
   botDirectoryUpdateFields,
@@ -28,6 +20,7 @@ import { botHomeFolder, type BotHomeFilesystem } from '../bot-home'
 import { changeBotToolServers } from '../bot-tools-file'
 import { linkBotOwnSkills } from '../bot-own-skills'
 import type { BotDirectoryAutomationUpdate } from './bot-directory-apply-deps'
+import { isEventOnly, restoredTriggers, resultsToOf } from './bot-directory-automation-restore'
 
 export type BotDirectoryApplyDeps = {
   bots: Pick<BotController, 'create' | 'update' | 'delete' | 'setAvatarImage'>
@@ -54,42 +47,6 @@ export type BotDirectoryApplyResult = {
 
 const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error)
-
-function resultsToOf(
-  item: BotDirectoryAutomation,
-  existing?: Automation
-): { resultsTo: AutomationBotResultsTo; needsPick: boolean } {
-  const target = item.resultsTo
-  if (target === 'chat' || target === 'none') {
-    return { resultsTo: target, needsPick: false }
-  }
-  if (target === 'thread') {
-    const restorable =
-      item.runsIn === 'new' &&
-      (item.on ?? []).length > 0 &&
-      (item.on ?? []).every((trigger) => !['webhook', 'gmail', 'calendar'].includes(trigger.source))
-    return restorable
-      ? { resultsTo: 'thread', needsPick: false }
-      : { resultsTo: 'chat', needsPick: true }
-  }
-  const same = existing?.bot?.resultsTo
-  if (same && typeof same === 'object' && 'channel' in same && target.kind === 'slack-channel') {
-    return { resultsTo: same, needsPick: false }
-  }
-  if (same && typeof same === 'object' && 'linearIssue' in same && target.kind === 'linear-issue') {
-    return { resultsTo: same, needsPick: false }
-  }
-  return { resultsTo: 'chat', needsPick: true }
-}
-
-// Cloud rule ids are meaningless here; each host rebuilds them, and several need distinct ones.
-const restoredTriggers = (item: BotDirectoryAutomation): AutomationEventTrigger[] =>
-  (item.on ?? []).map((trigger) =>
-    trigger.source === 'webhook' ? { ...trigger, id: '', rev: 0 } : { ...trigger, id: randomUUID() }
-  )
-
-const isEventOnly = (item: BotDirectoryAutomation, resultsTo: AutomationBotResultsTo): boolean =>
-  resultsTo === 'thread' || ((item.on ?? []).length > 0 && item.rrule === EVENT_ONLY_SCHEDULE.rrule)
 
 function toolsWithoutSecrets(snapshot: BotDirectorySnapshot): BotToolServer[] {
   return snapshot.tools.map((tool) =>
@@ -145,10 +102,11 @@ async function restoreAutomations(
   bot: Bot,
   row: BotDirectoryRow,
   prune: boolean
-): Promise<{ targets: string[]; needsAttention: string[] }> {
+): Promise<{ targets: string[]; needsAttention: string[]; warnings: string[] }> {
   const existing = [...deps.automationsFor(bot.id)]
   const targets: string[] = []
   const needsAttention: string[] = []
+  const warnings: string[] = []
   for (const item of row.automations) {
     const match = existing.find((automation) => automation.name === item.name)
     const { resultsTo, needsPick } = resultsToOf(item, match)
@@ -156,7 +114,15 @@ async function restoreAutomations(
       targets.push(`${item.name}: ${item.resultsTo === 'thread' ? 'thread' : 'previous target'}`)
       needsAttention.push(item.name)
     }
-    const on = restoredTriggers(item)
+    const restored = restoredTriggers(item)
+    // Webhooks are host-specific and never exported, so an update keeps the live one.
+    const keptWebhook = restored.some(isWebhookTrigger)
+      ? []
+      : (match?.on?.filter(isWebhookTrigger) ?? [])
+    if (keptWebhook.length > 0) {
+      warnings.push(`The automation "${item.name}" keeps its webhook; webhooks are not exported.`)
+    }
+    const on = [...restored, ...keptWebhook]
     const eventOnly = isEventOnly(item, resultsTo)
     await (match
       ? deps.updateAutomation(match.id, {
@@ -191,7 +157,7 @@ async function restoreAutomations(
       }
     }
   }
-  return { targets, needsAttention }
+  return { targets, needsAttention, warnings }
 }
 
 function missingConnectors(bot: Bot, snapshot: BotDirectorySnapshot): string[] {
@@ -222,12 +188,12 @@ export async function applyBotDirectoryPlan(
   }
   for (const decision of decisions) {
     const row = rows.find((candidate) => candidate.rowId === decision.rowId)
-    if (!row?.snapshot || row.status === 'invalid') {
-      result.failed.push({ rowId: decision.rowId, error: row?.error ?? 'Missing snapshot' })
-      continue
-    }
     if (decision.action === 'skip') {
       result.skipped.push(decision.rowId)
+      continue
+    }
+    if (!row?.snapshot || row.status === 'invalid') {
+      result.failed.push({ rowId: decision.rowId, error: row?.error ?? 'Missing snapshot' })
       continue
     }
     let made: Bot | null = null
@@ -266,22 +232,20 @@ export async function applyBotDirectoryPlan(
       const bot = made
       const prune = decision.prune === true
       await writeFiles(deps, bot, row, prune)
-      if (row.files.some((file) => file.path === BOT_AVATAR_FILE)) {
+      if (row.snapshot.avatar === 'image:avatar.png') {
         const bytes = await readFile(join(row.sourcePath, BOT_AVATAR_FILE)).catch(() => null)
         if (bytes) {
           await deps.bots.setAvatarImage(bot.id, bytes)
         }
       }
       const tools = toolsWithoutSecrets(row.snapshot)
-      await changeBotToolServers(botHomeFolder(bot, deps.botsRoot), (current) =>
-        prune
-          ? tools
-          : [
-              ...current.filter((server) => !tools.some((tool) => tool.name === server.name)),
-              ...tools
-            ]
-      )
+      // Prune covers files and automations only; tools merge by name.
+      await changeBotToolServers(botHomeFolder(bot, deps.botsRoot), (current) => [
+        ...current.filter((server) => !tools.some((tool) => tool.name === server.name)),
+        ...tools
+      ])
       const restored = await restoreAutomations(deps, bot, row, prune)
+      result.warnings.push(...restored.warnings.map((message) => ({ rowId: row.rowId, message })))
       const missing = missingConnectors(bot, row.snapshot)
       for (const name of missing) {
         result.needsAttention.push({ rowId: row.rowId, kind: 'connector', name })

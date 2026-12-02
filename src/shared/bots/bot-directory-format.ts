@@ -17,6 +17,7 @@ import { BotLaunchSchema } from './bot-launch'
 import { BotLookAroundSchema } from './bot-look-around'
 import { BotTidyUpSchema } from './bot-tidy-up'
 import { AutomationEventTriggers } from '../rpc-contract/automation-bot-params'
+import { hasAutomationSchedule } from '../automation-event-triggers'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { validateSkillPackageName } from '../skills/packages/skill-package-manifest'
 import { stableJson } from '../stable-json'
@@ -31,6 +32,8 @@ export const BOT_DIRECTORY_AUTOMATIONS_FILE = 'automations.json'
 export const BOT_DIRECTORY_MAX_FILE_BYTES = 2 * 1024 * 1024
 export const BOT_DIRECTORY_MAX_BOT_BYTES = 32 * 1024 * 1024
 export const BOT_DIRECTORY_MAX_FILES = 5_000
+export const BOT_DIRECTORY_MAX_SCAN_BYTES = 256 * 1024 * 1024
+export const BOT_DIRECTORY_MAX_SCAN_FILES = 20_000
 
 export const BotDirectoryFolder = lazyZodSchema(() =>
   z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
@@ -106,8 +109,8 @@ export const BotDirectoryResultsTo = lazyZodSchema(() =>
     z.literal('chat'),
     z.literal('none'),
     z.literal('thread'),
-    z.object({ kind: z.literal('slack-channel'), label: z.string().min(1).max(200) }),
-    z.object({ kind: z.literal('linear-issue'), label: z.string().min(1).max(200) })
+    z.object({ kind: z.literal('slack-channel'), label: z.string().min(1).max(200).optional() }),
+    z.object({ kind: z.literal('linear-issue'), label: z.string().min(1).max(200).optional() })
   ])
 )
 
@@ -121,6 +124,8 @@ export const BotDirectoryAutomationSchema = lazyZodSchema(() =>
     rrule: z.string().min(1).max(512),
     timezone: z.string().min(1).max(64),
     timezoneExplicit: z.boolean().optional(),
+    // The stored dtstart is EVENT_ONLY_SCHEDULE.dtstart; the identical daily-midnight rrule is not.
+    eventOnly: z.boolean().optional(),
     enabled: z.boolean(),
     runsIn: z.enum(['new', 'chat']),
     resultsTo: BotDirectoryResultsTo
@@ -195,9 +200,9 @@ function resultsToSnapshot(target: AutomationBotTarget['resultsTo']): BotDirecto
     return target
   }
   if ('channel' in target) {
-    return { kind: 'slack-channel', label: target.label ?? target.channel }
+    return { kind: 'slack-channel', ...(target.label ? { label: target.label } : {}) }
   }
-  return { kind: 'linear-issue', label: target.label ?? target.linearIssue }
+  return { kind: 'linear-issue', ...(target.label ? { label: target.label } : {}) }
 }
 
 function toolSnapshot(server: BotToolServer): BotDirectoryTool {
@@ -269,6 +274,7 @@ export function botDirectorySnapshot(
       rrule: automation.rrule,
       timezone: automation.timezone,
       ...(automation.timezoneExplicit ? { timezoneExplicit: true } : {}),
+      ...(hasAutomationSchedule(automation) ? {} : { eventOnly: true }),
       enabled: automation.enabled,
       runsIn: target.runsIn,
       resultsTo: resultsToSnapshot(target.resultsTo)

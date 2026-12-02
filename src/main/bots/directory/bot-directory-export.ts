@@ -1,11 +1,12 @@
 // A bot's directory snapshot: its home's source files, its portable record and its automations, written
 // so two exports of the same state are byte-identical.
 import { randomUUID } from 'node:crypto'
-import { lstat, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
+import type { ZodError } from 'zod'
 import type { Bot } from '../../../shared/bot-types'
 import type { Automation } from '../../../shared/automations/automation-definition'
-import { isBotAvatarImage } from '../../../shared/bot-avatar'
+import { isBotAvatarImage, BOT_AVATAR_FILE, isUploadAvatar } from '../../../shared/bot-avatar'
 import { scanBotText } from '../../../shared/bots/bot-text-scan'
 import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
 import {
@@ -13,18 +14,17 @@ import {
   BOT_DIRECTORY_BOTS_DIR,
   BOT_DIRECTORY_KIND,
   BOT_DIRECTORY_MANIFEST_FILE,
-  BOT_DIRECTORY_MAX_BOT_BYTES,
-  BOT_DIRECTORY_MAX_FILE_BYTES,
-  BOT_DIRECTORY_MAX_FILES,
   BOT_DIRECTORY_SCHEMA_VERSION,
   BOT_DIRECTORY_SNAPSHOT_KIND,
+  BotDirectoryAutomationsFileSchema,
   BotDirectoryManifestSchema,
+  BotDirectorySnapshotSchema,
   botDirectoryAutomationsFile,
-  botDirectoryFileRole,
   botDirectorySnapshot,
   serializeBotDirectoryJson
 } from '../../../shared/bots/bot-directory-format'
 import { readBotToolServers } from '../bot-tools-file'
+import { collectBotDirectoryFiles } from './bot-directory-home-files'
 
 export type BotDirectoryExportOptions = {
   dir: string
@@ -48,67 +48,13 @@ export type BotDirectoryExportResult = {
   warnings: string[]
 }
 
-const MAX_FILE_BYTES = BOT_DIRECTORY_MAX_FILE_BYTES
-const MAX_BOT_BYTES = BOT_DIRECTORY_MAX_BOT_BYTES
-const MAX_FILES = BOT_DIRECTORY_MAX_FILES
-
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-async function textOf(bytes: Buffer): Promise<string | null> {
-  const text = bytes.toString('utf8')
-  return Buffer.from(text, 'utf8').equals(bytes) ? text : null
-}
-
-export async function collectBotDirectoryFiles(
-  home: string,
-  includeGenerated: boolean
-): Promise<{ path: string; bytes: Buffer; text: string | null }[]> {
-  const files: { path: string; bytes: Buffer; text: string | null }[] = []
-  let total = 0
-  const walk = async (relativeDir: string): Promise<void> => {
-    const entries = await readdir(join(home, relativeDir || '.'), { withFileTypes: true })
-    for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name, 'en'))) {
-      const relativePath = relativeDir ? `${relativeDir}/${entry.name}` : entry.name
-      const absolute = join(home, relativePath)
-      const stat = await lstat(absolute)
-      if (stat.isSymbolicLink()) {
-        continue
-      }
-      if (stat.isDirectory()) {
-        const isSnapshotDir =
-          relativePath === 'memory' ||
-          relativePath.startsWith('memory/') ||
-          relativePath === 'skills' ||
-          relativePath.startsWith('skills/') ||
-          relativePath === 'import' ||
-          relativePath.startsWith('import/')
-        if (isSnapshotDir) {
-          await walk(relativePath)
-        }
-        continue
-      }
-      const role = botDirectoryFileRole(relativePath)
-      if (!role || (role === 'generated' && !includeGenerated)) {
-        continue
-      }
-      if (stat.size > MAX_FILE_BYTES) {
-        throw new Error(`${relativePath} is larger than ${MAX_FILE_BYTES} bytes`)
-      }
-      const bytes = await readFile(absolute)
-      total += bytes.length
-      if (total > MAX_BOT_BYTES) {
-        throw new Error(`The bot's files are larger than ${MAX_BOT_BYTES} bytes`)
-      }
-      files.push({ path: relativePath, bytes, text: await textOf(bytes) })
-      if (files.length > MAX_FILES) {
-        throw new Error(`The bot has more than ${MAX_FILES} files`)
-      }
-    }
-  }
-  await walk('')
-  return files
+function issueText(error: ZodError): string {
+  const issue = error.issues[0]
+  return issue ? `${issue.path.map(String).join('.') || 'value'}: ${issue.message}` : 'invalid'
 }
 
 async function readPreviousManifest(dir: string) {
@@ -143,6 +89,22 @@ async function readSnapshotKind(dir: string): Promise<'snapshot' | 'other' | 'ab
   }
 }
 
+/** Snapshot folders on disk that this export did not write; scanning finds one an earlier export dropped. */
+async function staleSnapshotFolders(dir: string, kept: ReadonlySet<string>): Promise<string[]> {
+  const folder = join(dir, BOT_DIRECTORY_BOTS_DIR)
+  const entries = await readdir(folder, { withFileTypes: true }).catch(() => [])
+  const stale: string[] = []
+  for (const entry of entries) {
+    if (!entry.isDirectory() || entry.name.startsWith('.') || kept.has(entry.name)) {
+      continue
+    }
+    if ((await readSnapshotKind(join(folder, entry.name))) === 'snapshot') {
+      stale.push(entry.name)
+    }
+  }
+  return stale.sort((a, b) => a.localeCompare(b, 'en'))
+}
+
 async function writeAtomically(path: string, text: string): Promise<void> {
   await mkdir(join(path, '..'), { recursive: true })
   const temporary = `${path}.tmp-${randomUUID()}`
@@ -157,8 +119,28 @@ async function exportOne(
   const home = join(options.botsRoot, bot.folder)
   const tools = await readBotToolServers(home)
   const built = botDirectorySnapshot(bot, options.automationsFor(bot.id), tools)
+  const snapshotResult = BotDirectorySnapshotSchema.safeParse(built.snapshot)
+  if (!snapshotResult.success) {
+    throw new Error(
+      `The snapshot is outside the import limits (${issueText(snapshotResult.error)})`
+    )
+  }
+  const snapshot = snapshotResult.data
+  const automationsResult = BotDirectoryAutomationsFileSchema.safeParse(
+    botDirectoryAutomationsFile(built.automations)
+  )
+  if (!automationsResult.success) {
+    throw new Error(
+      `The automations are outside the import limits (${issueText(automationsResult.error)})`
+    )
+  }
+  const automationsFile = automationsResult.data
   const warnings = [...built.warnings]
-  const files = await collectBotDirectoryFiles(home, options.includeGenerated === true)
+  const collected = await collectBotDirectoryFiles(home, options.includeGenerated === true)
+  // A stale upload beside a mascot must not override the snapshot's avatar on import.
+  const files = isUploadAvatar(bot.avatar)
+    ? collected
+    : collected.filter((file) => file.path !== BOT_AVATAR_FILE)
   let secretFound = false
   for (const file of files) {
     if (file.text === null) {
@@ -173,7 +155,7 @@ async function exportOne(
   if (secretFound && options.strict === true) {
     throw new Error('The bot has a file that looks like it holds a secret')
   }
-  const avatar = files.find((file) => file.path === 'avatar.png')
+  const avatar = files.find((file) => file.path === BOT_AVATAR_FILE)
   if (avatar && !isBotAvatarImage(avatar.bytes)) {
     throw new Error('avatar.png is not a bot avatar image')
   }
@@ -190,10 +172,10 @@ async function exportOne(
     await mkdir(join(target, '..'), { recursive: true })
     await writeFile(target, file.bytes)
   }
-  await writeAtomically(join(temporary, 'bot.json'), serializeBotDirectoryJson(built.snapshot))
+  await writeAtomically(join(temporary, 'bot.json'), serializeBotDirectoryJson(snapshot))
   await writeAtomically(
     join(temporary, BOT_DIRECTORY_AUTOMATIONS_FILE),
-    serializeBotDirectoryJson(botDirectoryAutomationsFile(built.automations))
+    serializeBotDirectoryJson(automationsFile)
   )
   // Swap by rename so a failure before the second rename leaves the prior snapshot in place.
   const backup = join(options.dir, BOT_DIRECTORY_BOTS_DIR, `.old-${bot.folder}-${randomUUID()}`)
@@ -238,18 +220,14 @@ export async function exportBotDirectory(
       failed.push({ botId: bot.id, name: bot.name, error: errorText(error) })
     }
   }
-  const stale = (previous?.bots ?? [])
-    .map((entry) => entry.folder)
-    .filter((folder) => !options.bots.some((bot) => bot.folder === folder))
+  const selectedFolders = new Set(options.bots.map((bot) => bot.folder))
+  const stale = await staleSnapshotFolders(dir, selectedFolders)
   if (options.prune === true) {
     if (options.isFiltered === true) {
       warnings.push('prune skipped: this export is filtered')
     } else {
       for (const folder of stale) {
-        const dest = join(dir, BOT_DIRECTORY_BOTS_DIR, folder)
-        if ((await readSnapshotKind(dest)) === 'snapshot') {
-          await rm(dest, { recursive: true, force: true })
-        }
+        await rm(join(dir, BOT_DIRECTORY_BOTS_DIR, folder), { recursive: true, force: true })
       }
     }
   }
@@ -258,7 +236,13 @@ export async function exportBotDirectory(
       .filter((bot) => failed.some((entry) => entry.botId === bot.id))
       .map((bot) => bot.folder)
   )
-  const carried = (previous?.bots ?? []).filter((entry) => failedFolders.has(entry.folder))
+  const exportedFolders = new Set(exported.map((entry) => entry.folder))
+  // A filtered export must leave unselected bots in the index; a failed one keeps its previous entry.
+  const carried = [
+    ...new Map((previous?.bots ?? []).map((entry) => [entry.folder, entry])).values()
+  ]
+    .filter((entry) => !exportedFolders.has(entry.folder))
+    .filter((entry) => options.isFiltered === true || failedFolders.has(entry.folder))
   const entries = [
     ...exported.map((entry) => ({
       folder: entry.folder,

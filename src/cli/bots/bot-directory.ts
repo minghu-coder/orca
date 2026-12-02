@@ -122,10 +122,10 @@ export const BOT_DIRECTORY_HANDLERS: Record<string, CommandHandler> = {
       return []
     })
     const plan = [
-      ...scanned.rows.map(
-        (row) =>
-          `${row.status.padEnd(8)} ${row.rowId}  files:${row.changes.files.length} automations:${row.changes.automations.length}${row.error ? `  ${row.error}` : ''}`
-      ),
+      ...scanned.rows.flatMap((row) => [
+        `${row.status.padEnd(8)} ${row.rowId}  files:${row.changes.files.length} automations:${row.changes.automations.length}${row.error ? `  ${row.error}` : ''}`,
+        ...row.warnings.map((warning) => `  warning: ${warning}`)
+      ]),
       ...scanned.warnings.map((warning) => `warning: ${warning}`)
     ].join('\n')
     if (flags.has('dry-run')) {
@@ -164,7 +164,10 @@ export const BOT_DIRECTORY_HANDLERS: Record<string, CommandHandler> = {
         `Created ${value.created.length}, updated ${value.updated.length}, skipped ${value.skipped.length}.`,
         ...value.failed.map((entry) => `  failed: ${entry.rowId} — ${entry.error}`),
         ...value.needsAttention.map((entry) => `  needs attention: ${entry.rowId} — ${entry.name}`),
-        ...value.warnings.map((entry) => `  warning: ${entry.rowId} — ${entry.message}`)
+        ...value.warnings.map((entry) => `  warning: ${entry.rowId} — ${entry.message}`),
+        ...scanned.rows.flatMap((row) =>
+          row.warnings.map((warning) => `  warning: ${row.rowId} — ${warning}`)
+        )
       ].join('\n')
     )
   }
