@@ -22,36 +22,44 @@ export const LOCAL_BOT_TEMPLATE_MAX_TOTAL_BYTES = 32 * 1024 * 1024
 export const LOCAL_BOT_TEMPLATE_MAX_FILES = 5_000
 export const LOCAL_BOT_TEMPLATE_FOLDER = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 
-const PartId = z.string().regex(/^[a-z0-9-]{1,32}$/)
-const Text = z.string().min(1).max(20_000)
+const PartId = lazyZodSchema(() => z.string().regex(/^[a-z0-9-]{1,32}$/))
+const Text = lazyZodSchema(() => z.string().min(1).max(20_000))
 
-const Schedule = z
-  .object({
-    id: PartId,
-    when: z.string().min(1).max(200),
-    what: z.string().min(1).max(200),
-    rrule: z.string().min(1).max(512),
-    prompt: Text
-  })
-  .strict()
+const Schedule = lazyZodSchema(() =>
+  z
+    .object({
+      id: PartId,
+      when: z.string().min(1).max(200),
+      what: z.string().min(1).max(200),
+      rrule: z.string().min(1).max(512),
+      prompt: Text
+    })
+    .strict()
+)
 
-const Event = z
-  .object({
-    id: PartId,
-    name: z.string().min(1).max(200),
-    source: z.string().min(1).max(32),
-    event: z.string().min(1).max(64),
-    prompt: Text
-  })
-  .strict()
-  .superRefine((event, context) => {
-    if (
-      !Object.hasOwn(AUTOMATION_EVENT_KINDS, event.source) ||
-      !automationEventKind(event.source, event.event)
-    ) {
-      context.addIssue({ code: 'custom', path: ['event'], message: 'Unknown event for its source' })
-    }
-  })
+const Event = lazyZodSchema(() =>
+  z
+    .object({
+      id: PartId,
+      name: z.string().min(1).max(200),
+      source: z.string().min(1).max(32),
+      event: z.string().min(1).max(64),
+      prompt: Text
+    })
+    .strict()
+    .superRefine((event, context) => {
+      if (
+        !Object.hasOwn(AUTOMATION_EVENT_KINDS, event.source) ||
+        !automationEventKind(event.source, event.event)
+      ) {
+        context.addIssue({
+          code: 'custom',
+          path: ['event'],
+          message: 'Unknown event for its source'
+        })
+      }
+    })
+)
 
 export const LocalBotTemplateManifestSchema = lazyZodSchema(() =>
   z
