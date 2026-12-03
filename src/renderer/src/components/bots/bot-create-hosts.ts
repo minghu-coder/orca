@@ -24,6 +24,15 @@ import { lastVerifiedRuntimeStatus } from '../../../../shared/remote-runtime/hos
 import { useBotWslSetup, type BotWslSetup } from './use-bot-wsl-setup'
 import { useBotWslWakes } from './use-bot-wsl-wakes'
 
+/** The computers a proposal may go on: a local template's own, else the ones the caller allows. */
+export function proposalHosts(
+  hosts: readonly ExecutionHostId[] | undefined,
+  localTemplate: boolean,
+  offerHostId: ExecutionHostId | undefined
+): readonly ExecutionHostId[] | undefined {
+  return hosts ?? (localTemplate ? [offerHostId ?? LOCAL_EXECUTION_HOST_ID] : undefined)
+}
+
 export type BotCreateHostBlock = 'offline' | 'no-bots' | 'needs-server'
 
 export type BotCreateHost = {

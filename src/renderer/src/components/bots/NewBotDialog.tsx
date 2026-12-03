@@ -31,7 +31,7 @@ import { NewBotPictureButton } from './NewBotPictureButton'
 import { useNewBotHostLooks, useNewBotPicture } from './use-new-bot-picture'
 import { followedByPicture, useNewBotDialogPicture } from './use-new-bot-generate-face'
 import { useNewBotAgentMenu } from './use-bot-agent-choices'
-import { useBotCreateHost } from './bot-create-hosts'
+import { proposalHosts, useBotCreateHost } from './bot-create-hosts'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -144,7 +144,9 @@ export function NewBotDialog({
   const [draft, setDraft] = useState(() => draftOf(proposal, initialPurpose))
   const shown = shownDraft(proposal, draft, t)
   const keepDraft = (next: typeof draft): void => setDraft(canonicalDraft(proposal, next, t))
-  const hostChoice = useBotCreateHost(open, hosts, offerHostId)
+  // A local template's files are only on one computer, so it can't be made anywhere else.
+  const allowedHosts = proposalHosts(hosts, proposal?.templateSource === 'local', offerHostId)
+  const hostChoice = useBotCreateHost(open, allowedHosts, offerHostId)
   const { hostId, blocked, label } = hostChoice.host
   const hostBots = useHostBots(hostId)
   const name = typedName ?? (fromShare ? freeBotName(fromShare.review.bot.name, hostBots) : '')
@@ -396,7 +398,7 @@ export function NewBotDialog({
               onSetupChange={agentSetup.setSetup}
               keptPermission={agentSetup.intent}
               chatDefault={agentSetup.chatDefault}
-              onAddHost={hosts ? undefined : setAddHostMode}
+              onAddHost={allowedHosts ? undefined : setAddHostMode}
               onManageHosts={handleManageHosts}
               showSubmitFeedback={submitted}
               agentAsked={

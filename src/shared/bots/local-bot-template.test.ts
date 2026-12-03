@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { LocalBotTemplateManifestSchema, localBotTemplateView } from './local-bot-template'
+import {
+  LOCAL_BOT_TEMPLATE_FOLDER,
+  LocalBotTemplateManifestSchema,
+  localBotTemplateView
+} from './local-bot-template'
 import { proposalCreateParams, templateProposal } from './bot-proposal'
 import { builtinBotTemplateView, BOT_TEMPLATES } from './bot-templates'
 
@@ -51,6 +55,27 @@ describe('local bot template', () => {
   it('rejects more skills than bots.create accepts', () => {
     const skills = Array.from({ length: 33 }, (_, index) => `skill-${index}`)
     expect(LocalBotTemplateManifestSchema.safeParse({ ...manifest, skills }).success).toBe(false)
+  })
+
+  it('rejects a folder id longer than bots.create accepts', () => {
+    expect(LOCAL_BOT_TEMPLATE_FOLDER.test('a'.repeat(64))).toBe(true)
+    expect(LOCAL_BOT_TEMPLATE_FOLDER.test('a'.repeat(65))).toBe(false)
+  })
+
+  it('rejects a name longer than a bot name', () => {
+    expect(
+      LocalBotTemplateManifestSchema.safeParse({ ...manifest, name: 'n'.repeat(65) }).success
+    ).toBe(false)
+  })
+
+  it('rejects an identity that joins past the purpose limit', () => {
+    const joined = {
+      ...manifest,
+      watches: 'w'.repeat(300),
+      does: 'd'.repeat(500),
+      reports: 'r'.repeat(200)
+    }
+    expect(LocalBotTemplateManifestSchema.safeParse(joined).success).toBe(false)
   })
 
   it('keeps the source on a proposal and sends fromTemplate for local ids', () => {

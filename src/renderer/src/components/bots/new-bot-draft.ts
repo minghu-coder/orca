@@ -136,7 +136,9 @@ export function hasUnsavedNewBotDraft(
 ): boolean {
   const initial = draftOf(opened.proposal, opened.initialPurpose)
   const skills =
-    botTemplate(opened.proposal?.templateId)?.skills ?? opened.proposal?.templateSkills ?? []
+    opened.proposal?.templateSource === 'local'
+      ? (opened.proposal.templateSkills ?? [])
+      : (botTemplate(opened.proposal?.templateId)?.skills ?? opened.proposal?.templateSkills ?? [])
   return (
     current.setupDirty ||
     current.skills.size !== skills.length ||

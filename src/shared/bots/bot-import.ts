@@ -98,12 +98,8 @@ export function botFirstKickoff(
   if (bot.sharedFrom) {
     return botShareKickoff(bot.sharedFrom)
   }
-  const template = botTemplate(bot.templateId)
-  return template
-    ? botTemplateKickoff(template)
-    : templateName
-      ? botTemplateKickoff({ name: templateName })
-      : BOT_CREATED_KICKOFF
+  const template = templateName ? { name: templateName } : botTemplate(bot.templateId)
+  return template ? botTemplateKickoff(template) : BOT_CREATED_KICKOFF
 }
 
 /** A bot found in another app on this computer. */

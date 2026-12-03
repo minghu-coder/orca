@@ -30,6 +30,31 @@ it('counts non-text setup — a picture or agent choice, a skill switched off �
   expect(hasUnsavedNewBotDraft({ ...untouched, skills: new Set() }, opened)).toBe(true)
 })
 
+it('compares a local override against its own skills, not the built-in’s', () => {
+  const proposal = {
+    name: 'Reviewer',
+    purpose: 'Reviews PRs',
+    templateId: 'pr-review',
+    templateSource: 'local' as const,
+    templateSkills: ['my-skill']
+  }
+  const opened = { proposal, fromShare: false, initialName: undefined, initialPurpose: undefined }
+  const draft = draftOf(proposal)
+  const untouched = {
+    typedName: 'Reviewer',
+    draft,
+    setupDirty: false,
+    skills: new Set(['my-skill'])
+  }
+  expect(hasUnsavedNewBotDraft(untouched, opened)).toBe(false)
+  expect(
+    hasUnsavedNewBotDraft(
+      { ...untouched, skills: new Set(botTemplate('pr-review')?.skills ?? []) },
+      opened
+    )
+  ).toBe(true)
+})
+
 it('cuts a hand-over purpose without splitting a character', () => {
   expect(suggestedBotPurpose({ comment: `${'a'.repeat(999)}🚀`, branch: 'main' })).toBe(
     'a'.repeat(999)

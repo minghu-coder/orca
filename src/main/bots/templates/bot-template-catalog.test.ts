@@ -100,7 +100,22 @@ describe('loadBotTemplates', () => {
     expect(catalog.errors).toEqual([])
   })
 
-  it('loadLocalBotTemplateById: absent is null, existing invalid folders throw', async () => {
+  it('rejects a skill that holds a script but loads plain-text skills', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'orca-template-catalog-'))
+    const scripted = template(root, 'scripted', { ...manifest('Scripted'), skills: ['run'] })
+    mkdirSync(join(scripted, 'skills', 'run'), { recursive: true })
+    writeFileSync(join(scripted, 'skills', 'run', 'SKILL.md'), '# run\n')
+    writeFileSync(join(scripted, 'skills', 'run', 'install.sh'), 'echo hi\n')
+    const plain = template(root, 'plain', { ...manifest('Plain'), skills: ['notes'] })
+    mkdirSync(join(plain, 'skills', 'notes'), { recursive: true })
+    writeFileSync(join(plain, 'skills', 'notes', 'SKILL.md'), '# notes\n')
+    writeFileSync(join(plain, 'skills', 'notes', 'notes.md'), 'Plain text.\n')
+    const catalog = await loadBotTemplates({ root })
+    expect(catalog.errors.some((entry) => entry.folder === 'scripted')).toBe(true)
+    expect(catalog.templates.some((entry) => entry.id === 'plain')).toBe(true)
+  })
+
+  it('loadLocalBotTemplateById: absent, symlinked or non-directory is null', async () => {
     const root = mkdtempSync(join(tmpdir(), 'orca-template-catalog-'))
     expect(await loadLocalBotTemplateById('absent', root)).toBeNull()
 
@@ -108,7 +123,10 @@ describe('loadBotTemplates', () => {
     writeFileSync(join(outside, 'template.json'), JSON.stringify(manifest('Outside')))
     writeFileSync(join(outside, 'SOUL.md'), '# x\n')
     symlinkSync(outside, join(root, 'linked'), process.platform === 'win32' ? 'junction' : 'dir')
-    await expect(loadLocalBotTemplateById('linked', root)).rejects.toThrow()
+    expect(await loadLocalBotTemplateById('linked', root)).toBeNull()
+
+    writeFileSync(join(root, 'plain-file'), 'not a folder')
+    expect(await loadLocalBotTemplateById('plain-file', root)).toBeNull()
 
     template(root, 'invalid', { ...manifest('Invalid'), extra: true })
     await expect(loadLocalBotTemplateById('invalid', root)).rejects.toThrow()

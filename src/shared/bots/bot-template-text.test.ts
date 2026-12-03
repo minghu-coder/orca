@@ -93,6 +93,13 @@ describe('a template in Chinese', () => {
     expect(botTemplateWord(local, 'line', tZh)).toBe('Draft notes every Friday.')
   })
 
+  it('leaves a local skill raw beside a built-in skill id', () => {
+    const local: BotTemplateView = { ...standup, source: 'local', skills: ['pr-review-checklist'] }
+    expect(botTemplatePartWords(local, tZh).skills).toEqual([
+      { skill: 'pr-review-checklist', name: 'pr-review-checklist', line: '' }
+    ])
+  })
+
   it('lists its skills, automations and schedules in Chinese', () => {
     const template = builtinBotTemplateView(
       BOT_TEMPLATES.find((entry) => entry.id === 'pr-review')!

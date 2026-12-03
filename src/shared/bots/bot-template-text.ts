@@ -171,8 +171,12 @@ export function botTemplateBotName(
   return freeBotName(botTemplateWord(template, 'name', t), taken)
 }
 
-const skillWords = (skill: string, t: Translate): { name: string; line: string } => {
-  if (!Object.hasOwn(BOT_TEMPLATE_SKILL_LINES, skill)) {
+const skillWords = (
+  skill: string,
+  source: BotTemplateView['source'],
+  t: Translate
+): { name: string; line: string } => {
+  if (source === 'local' || !Object.hasOwn(BOT_TEMPLATE_SKILL_LINES, skill)) {
     return { name: skill, line: '' }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Object.hasOwn proved the key is in BOT_TEMPLATE_SKILL_LINES, a Record keyed by BotTemplateSkill.
@@ -185,7 +189,7 @@ export function botTemplatePartWords(template: BotTemplateView, t: Translate) {
   return {
     skills: template.skills.map((skill) => ({
       skill,
-      ...skillWords(skill, t)
+      ...skillWords(skill, template.source, t)
     })),
     events: template.events.map((event) => ({
       id: event.id,

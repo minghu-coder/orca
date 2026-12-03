@@ -1,10 +1,43 @@
 import { lstat, readFile, readdir } from 'node:fs/promises'
-import { join } from 'node:path'
+import { extname, join } from 'node:path'
 import {
   LOCAL_BOT_TEMPLATE_MAX_FILES,
   LOCAL_BOT_TEMPLATE_MAX_SKILL_FILE_BYTES,
   LOCAL_BOT_TEMPLATE_MAX_TOTAL_BYTES
 } from '../../../shared/bots/local-bot-template'
+
+const SCRIPT_OR_EXECUTABLE_EXTENSIONS = new Set([
+  '.sh',
+  '.bash',
+  '.zsh',
+  '.fish',
+  '.ps1',
+  '.psm1',
+  '.bat',
+  '.cmd',
+  '.com',
+  '.exe',
+  '.dll',
+  '.so',
+  '.dylib',
+  '.msi',
+  '.scr',
+  '.vbs',
+  '.vbe',
+  '.wsf',
+  '.wsh',
+  '.jar',
+  '.app',
+  '.py',
+  '.rb',
+  '.pl',
+  '.php',
+  '.lua',
+  '.js',
+  '.mjs',
+  '.cjs',
+  '.ts'
+])
 
 export type LocalTemplateFile = { path: string; text: string; bytes: number }
 
@@ -47,6 +80,13 @@ export async function walkLocalTemplateSkillFiles(skillDir: string): Promise<Loc
       }
       if (!info.isFile()) {
         continue
+      }
+      // Why: skills are read as text, never run; a script or executable would be a way around that.
+      if (
+        SCRIPT_OR_EXECUTABLE_EXTENSIONS.has(extname(entry.name).toLowerCase()) ||
+        (info.mode & 0o111) !== 0
+      ) {
+        throw new Error(`${path} is a script or executable file`)
       }
       if (info.size > LOCAL_BOT_TEMPLATE_MAX_SKILL_FILE_BYTES) {
         throw new Error(`${path} is too large`)

@@ -175,11 +175,8 @@ export async function loadLocalBotTemplateById(
   if (!info) {
     return null
   }
-  if (info.isSymbolicLink()) {
-    throw new Error('The template folder is a symbolic link')
-  }
-  if (!info.isDirectory()) {
-    throw new Error('The template folder is not a directory')
+  if (info.isSymbolicLink() || !info.isDirectory()) {
+    return null
   }
   return { dir, view: (await loadLocalBotTemplate(dir, id)).view }
 }

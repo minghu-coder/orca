@@ -67,7 +67,15 @@ export const BOT_CREATE_METHOD = defineMethod({
     // The bot speaks first: its first-run rules turn this into a greeting. Made for workspaces, it then
     // offers to take them over; made from another app's bot, its first turn brings that bot over; made
     // from a link, it says whose; made from a template, it says which.
-    const localTemplate = fromTemplate ? await loadLocalBotTemplateById(fromTemplate.id) : null
+    let localTemplate: Awaited<ReturnType<typeof loadLocalBotTemplateById>> = null
+    if (fromTemplate) {
+      try {
+        localTemplate = await loadLocalBotTemplateById(fromTemplate.id)
+      } catch {
+        // Why: the bot exists already; a gone local template only changes its first line.
+        localTemplate = null
+      }
+    }
     const first = runtimeBotChats(runtime).sendToChat(
       bot.id,
       handOff

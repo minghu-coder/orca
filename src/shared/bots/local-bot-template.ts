@@ -5,6 +5,8 @@ import { AUTOMATION_EVENT_KINDS, automationEventKind } from '../automation-event
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { validateSkillPackageName } from '../skills/packages/skill-package-manifest'
 import { BOT_PACKAGE_CONNECTORS } from './bot-package'
+import { BOT_NAME_MAX_LENGTH } from './bot-record-schemas'
+import { BOT_PURPOSE_MAX_LENGTH, proposalIdentity } from './bot-proposal'
 import {
   BOT_TEMPLATE_CATEGORIES,
   BOT_TEMPLATE_SKILLS_MAX,
@@ -20,7 +22,7 @@ export const LOCAL_BOT_TEMPLATE_MAX_SOUL_BYTES = 1024 * 1024
 export const LOCAL_BOT_TEMPLATE_MAX_SKILL_FILE_BYTES = 2 * 1024 * 1024
 export const LOCAL_BOT_TEMPLATE_MAX_TOTAL_BYTES = 32 * 1024 * 1024
 export const LOCAL_BOT_TEMPLATE_MAX_FILES = 5_000
-export const LOCAL_BOT_TEMPLATE_FOLDER = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
+export const LOCAL_BOT_TEMPLATE_FOLDER = /^(?=.{1,64}$)[a-z0-9]+(?:-[a-z0-9]+)*$/
 
 const PartId = lazyZodSchema(() => z.string().regex(/^[a-z0-9-]{1,32}$/))
 const Text = lazyZodSchema(() => z.string().min(1).max(20_000))
@@ -65,7 +67,7 @@ export const LocalBotTemplateManifestSchema = lazyZodSchema(() =>
   z
     .object({
       schemaVersion: z.literal(LOCAL_BOT_TEMPLATE_SCHEMA_VERSION),
-      name: z.string().trim().min(1).max(100),
+      name: z.string().trim().min(1).max(BOT_NAME_MAX_LENGTH),
       category: z.enum(BOT_TEMPLATE_CATEGORIES),
       line: z.string().trim().min(1).max(300),
       firstChat: z.string().trim().min(1).max(1000),
@@ -96,6 +98,15 @@ export const LocalBotTemplateManifestSchema = lazyZodSchema(() =>
       example: z.tuple([z.string().max(300), z.string().max(300)]).optional()
     })
     .strict()
+    // Why: the identity box is read-only here, so an over-limit one could never be fixed.
+    .superRefine((manifest, context) => {
+      if (proposalIdentity(manifest).length > BOT_PURPOSE_MAX_LENGTH) {
+        context.addIssue({
+          code: 'custom',
+          message: 'Watches, does and reports are too long together'
+        })
+      }
+    })
 )
 
 export type LocalBotTemplateManifest = z.infer<typeof LocalBotTemplateManifestSchema>
