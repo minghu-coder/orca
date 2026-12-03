@@ -68,16 +68,6 @@ describe('local bot template', () => {
     ).toBe(false)
   })
 
-  it('rejects an identity that joins past the purpose limit', () => {
-    const joined = {
-      ...manifest,
-      watches: 'w'.repeat(300),
-      does: 'd'.repeat(500),
-      reports: 'r'.repeat(200)
-    }
-    expect(LocalBotTemplateManifestSchema.safeParse(joined).success).toBe(false)
-  })
-
   it('keeps the source on a proposal and sends fromTemplate for local ids', () => {
     const view = localBotTemplateView(
       'weekly-notes',

@@ -6,7 +6,6 @@ import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { validateSkillPackageName } from '../skills/packages/skill-package-manifest'
 import { BOT_PACKAGE_CONNECTORS } from './bot-package'
 import { BOT_NAME_MAX_LENGTH } from './bot-record-schemas'
-import { BOT_PURPOSE_MAX_LENGTH, proposalIdentity } from './bot-proposal'
 import {
   BOT_TEMPLATE_CATEGORIES,
   BOT_TEMPLATE_SKILLS_MAX,
@@ -98,15 +97,6 @@ export const LocalBotTemplateManifestSchema = lazyZodSchema(() =>
       example: z.tuple([z.string().max(300), z.string().max(300)]).optional()
     })
     .strict()
-    // Why: the identity box is read-only here, so an over-limit one could never be fixed.
-    .superRefine((manifest, context) => {
-      if (proposalIdentity(manifest).length > BOT_PURPOSE_MAX_LENGTH) {
-        context.addIssue({
-          code: 'custom',
-          message: 'Watches, does and reports are too long together'
-        })
-      }
-    })
 )
 
 export type LocalBotTemplateManifest = z.infer<typeof LocalBotTemplateManifestSchema>

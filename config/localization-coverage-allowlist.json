@@ -434,13 +434,6 @@
     "count": 1
   },
   {
-    "filePath": "src/shared/bots/local-bot-template.ts",
-    "kind": "object-property:message",
-    "text": "Watches, does and reports are too long together",
-    "dynamic": false,
-    "count": 1
-  },
-  {
     "filePath": "src/shared/bots/webhook-card-view.ts",
     "kind": "object-property:title",
     "text": "Webhook",

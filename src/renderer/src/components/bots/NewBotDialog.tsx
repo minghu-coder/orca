@@ -60,6 +60,7 @@ import {
   editedProposal,
   hasUnsavedNewBotDraft,
   identityTooLong,
+  initialTemplateSkills,
   shownDraft,
   shownTemplateIdentity
 } from './new-bot-draft'
@@ -166,7 +167,6 @@ export function NewBotDialog({
     fromShare && sharedLook(fromShare.review)
   )
   const { intake, face } = useNewBotDialogPicture(picture, creating)
-  const shownIdentity = shownTemplateIdentity(proposal, t)
   const purposeTooLong = identityTooLong(proposal, draft, t)
   const nameInvalid = submitted && !trimmedName
   // From Bot templates itself (Blank bot), the row would only lead back to it.
@@ -175,7 +175,7 @@ export function NewBotDialog({
   const template = templateView ?? (builtin && builtinBotTemplateView(builtin))
   const templatePackages = useBotHostHas(hostId, BOTS_TEMPLATES_RUNTIME_CAPABILITY)
   const [kept, setKept] = useState<ReadonlySet<string>>(
-    () => new Set(template?.skills ?? proposal?.templateSkills ?? [])
+    () => new Set(initialTemplateSkills(proposal, template))
   )
 
   const hasUnsavedDraft = hasUnsavedNewBotDraft(
@@ -382,7 +382,7 @@ export function NewBotDialog({
               {fromShare ? null : (
                 <NewBotPurposeField
                   value={shown.purpose}
-                  prefilled={shownIdentity}
+                  prefilled={shownTemplateIdentity(proposal, t)}
                   tooLong={submitted && purposeTooLong}
                   sentLength={editedProposal(proposal, draft, trimmedName, t)?.purpose.length ?? 0}
                   onChange={(purpose) => keepDraft({ ...draft, purpose })}

@@ -7,7 +7,11 @@ import {
   proposalIdentity,
   type BotProposal
 } from '../../../../shared/bots/bot-proposal'
-import { botTemplate } from '../../../../shared/bots/bot-templates'
+import {
+  botTemplate,
+  builtinBotTemplateView,
+  type BotTemplateView
+} from '../../../../shared/bots/bot-templates'
 import { botTemplateText } from '../../../../shared/bots/bot-template-text'
 import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import { finalSentenceStop, joinSentences } from '../../../../shared/text/sentence-joining'
@@ -21,6 +25,16 @@ const shownText = (text: string | undefined, t: Translate): string | undefined =
 
 /** A local template's text comes from its files and is shown as written, never translated. */
 const isLocal = (proposal: BotProposal | undefined): boolean => proposal?.templateSource === 'local'
+
+/** The skills a new bot starts with: a local proposal's own, else the template's or the proposal's. */
+export function initialTemplateSkills(
+  proposal: BotProposal | undefined,
+  template: BotTemplateView | null | undefined
+): readonly string[] {
+  return proposal?.templateSource === 'local'
+    ? (proposal.templateSkills ?? [])
+    : (template?.skills ?? proposal?.templateSkills ?? [])
+}
 
 /** A template's identity box: what it watches, does and reports, one editable text. */
 export const templateIdentity = (proposal: BotProposal | undefined): string | undefined =>
@@ -135,10 +149,11 @@ export function hasUnsavedNewBotDraft(
   }
 ): boolean {
   const initial = draftOf(opened.proposal, opened.initialPurpose)
-  const skills =
-    opened.proposal?.templateSource === 'local'
-      ? (opened.proposal.templateSkills ?? [])
-      : (botTemplate(opened.proposal?.templateId)?.skills ?? opened.proposal?.templateSkills ?? [])
+  const template = botTemplate(opened.proposal?.templateId)
+  const skills = initialTemplateSkills(
+    opened.proposal,
+    template ? builtinBotTemplateView(template) : undefined
+  )
   return (
     current.setupDirty ||
     current.skills.size !== skills.length ||
