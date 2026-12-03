@@ -333,6 +333,9 @@ module.exports = {
     // Worktree-local build, typecheck, test, and lint caches are development inputs.
     '!.cache{,/**/*}',
     '!.tmp{,/**/*}',
+    '!.superpowers{,/**/*}',
+    '!dist{,/**/*}',
+    '!dist-build*{,/**/*}',
     '!.anti-slop-plugin{,/**/*}',
     '!.mcp.json',
     '!docs{,/**/*}',
