@@ -43,6 +43,9 @@ export const BOT_TEMPLATE_SKILLS = [
 ] as const
 export type BotTemplateSkill = (typeof BOT_TEMPLATE_SKILLS)[number]
 
+/** Skills one template may bring: `bots.create`'s `fromTemplate.skills` accepts no more. */
+export const BOT_TEMPLATE_SKILLS_MAX = 32
+
 /** A schedule made with the bot, turned off. `rrule` is any schedule the scheduler parses (cron here). */
 export type BotTemplateSchedule = {
   id: string

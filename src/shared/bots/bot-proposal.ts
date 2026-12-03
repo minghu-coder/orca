@@ -12,6 +12,7 @@ import { BOT_AGENTS, type Bot, type BotAgent, BotNameSchema } from '../bot-types
 import { tuiAgentDisplayName } from '../agent-launch/catalog/tui-agent-display-names'
 import {
   BOT_CONNECTOR_NAMES,
+  BOT_TEMPLATE_SKILLS_MAX,
   type BotTemplate,
   botTemplate,
   isLegacyBotTemplateId
@@ -65,7 +66,7 @@ export const BotProposalSchema = lazyZodSchema(() =>
     /** Where the template came from; local templates are applied by the host from disk. */
     templateSource: z.enum(['builtin', 'local']).optional(),
     /** A local template's skills, so create can send them without reading the host's disk here. */
-    templateSkills: z.array(z.string().min(1).max(64)).max(64).optional()
+    templateSkills: z.array(z.string().min(1).max(64)).max(BOT_TEMPLATE_SKILLS_MAX).optional()
   })
 )
 

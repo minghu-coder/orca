@@ -58,7 +58,8 @@ export function botTemplateTextKeys(template: BotTemplate): [key: string, englis
 }
 
 const shown = (template: BotTemplateView, field: string, english: string, t: Translate): string =>
-  t(`bots.templates.${template.id}.${field}`, english)
+  // Why: a local folder id may reuse a built-in's, and the user chose the local file's words.
+  template.source === 'local' ? english : t(`bots.templates.${template.id}.${field}`, english)
 
 /** One of a template's own words in the UI language; a local template's words are shown as written. */
 export function botTemplateWord(

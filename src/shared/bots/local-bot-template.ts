@@ -7,6 +7,7 @@ import { validateSkillPackageName } from '../skills/packages/skill-package-manif
 import { BOT_PACKAGE_CONNECTORS } from './bot-package'
 import {
   BOT_TEMPLATE_CATEGORIES,
+  BOT_TEMPLATE_SKILLS_MAX,
   type BotTemplateEvent,
   type BotTemplateView
 } from './bot-templates'
@@ -69,7 +70,7 @@ export const LocalBotTemplateManifestSchema = lazyZodSchema(() =>
       events: z.array(Event).max(32),
       skills: z
         .array(z.string().min(1).max(64))
-        .max(64)
+        .max(BOT_TEMPLATE_SKILLS_MAX)
         .refine(
           (skills) =>
             skills.every((skill) => {

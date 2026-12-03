@@ -1,9 +1,14 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { BOT_TEMPLATES, builtinBotTemplateView } from './bot-templates'
+import { BOT_TEMPLATES, builtinBotTemplateView, type BotTemplateView } from './bot-templates'
 import { BOT_TEMPLATE_SKILL_LINES } from './bot-template-view'
-import { botTemplateBotName, botTemplatePartWords, botTemplateTextKeys } from './bot-template-text'
+import {
+  botTemplateBotName,
+  botTemplatePartWords,
+  botTemplateTextKeys,
+  botTemplateWord
+} from './bot-template-text'
 
 // Why: en.json's value is what English renders, so a template edit must land in both catalogs too.
 describe('template words in the English catalogs', () => {
@@ -75,6 +80,17 @@ describe('a template in Chinese', () => {
     expect(botTemplateBotName(standup, [zh.bots.templates.standup.name], tZh)).toBe(
       `${zh.bots.templates.standup.name} 2`
     )
+  })
+
+  it('leaves a local template’s words raw beside a built-in id', () => {
+    const local: BotTemplateView = {
+      ...standup,
+      source: 'local',
+      name: 'Weekly notes (local)',
+      line: 'Draft notes every Friday.'
+    }
+    expect(botTemplateWord(local, 'name', tZh)).toBe('Weekly notes (local)')
+    expect(botTemplateWord(local, 'line', tZh)).toBe('Draft notes every Friday.')
   })
 
   it('lists its skills, automations and schedules in Chinese', () => {

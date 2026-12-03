@@ -48,6 +48,11 @@ describe('local bot template', () => {
     ).toBe(false)
   })
 
+  it('rejects more skills than bots.create accepts', () => {
+    const skills = Array.from({ length: 33 }, (_, index) => `skill-${index}`)
+    expect(LocalBotTemplateManifestSchema.safeParse({ ...manifest, skills }).success).toBe(false)
+  })
+
   it('keeps the source on a proposal and sends fromTemplate for local ids', () => {
     const view = localBotTemplateView(
       'weekly-notes',
