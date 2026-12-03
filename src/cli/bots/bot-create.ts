@@ -4,7 +4,11 @@ import * as z from 'zod'
 import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { BOT_AGENTS, isBotAgent, type BotAgent } from '../../shared/bot-types'
 import { BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY } from '../../shared/bot-runtime-capabilities'
-import { BOT_TEMPLATES, botTemplate } from '../../shared/bots/bot-templates'
+import {
+  BOT_TEMPLATES,
+  builtinBotTemplateView,
+  type BotTemplateView
+} from '../../shared/bots/bot-templates'
 import type { HandedWorkspace } from '../../shared/bots/bot-made-for-workspaces'
 import type {
   RuntimeWorktreePsSummary,
@@ -72,6 +76,22 @@ function agentFlag(value: string | undefined): BotAgent | undefined {
   return value
 }
 
+async function readTemplates(client: RuntimeClient): Promise<BotTemplateView[]> {
+  try {
+    const { result } = await callBots<{ templates: BotTemplateView[] }>(
+      client,
+      'bots.templates.list',
+      {}
+    )
+    return result.templates
+  } catch (error) {
+    if (error instanceof RuntimeClientError && error.code === 'method_not_found') {
+      return BOT_TEMPLATES.map(builtinBotTemplateView)
+    }
+    throw error
+  }
+}
+
 /** bots.createOffer; with an agent, only to a host that keeps it on the card, since an older one drops
  *  it and the card would make the bot on the caller's own agent. */
 function createOffer(client: RuntimeClient, params: Record<string, unknown>, agent?: BotAgent) {
@@ -111,11 +131,13 @@ async function offer({ flags, client, json }: Parameters<CommandHandler>[0]): Pr
   }
   const agent = agentFlag(getOptionalStringFlag(flags, 'agent'))
   const templateId = getOptionalStringFlag(flags, 'template')
-  const template = templateId === undefined ? null : botTemplate(templateId)
+  const templates = await readTemplates(client)
+  const template =
+    templateId === undefined ? null : (templates.find((entry) => entry.id === templateId) ?? null)
   if (templateId !== undefined && !template) {
     throw new RuntimeClientError(
       'invalid_argument',
-      `--template is one of: ${BOT_TEMPLATES.map((entry) => entry.id).join(', ')}`
+      `--template is one of: ${templates.map((entry) => entry.id).join(', ')}`
     )
   }
   const purpose = getOptionalStringFlag(flags, 'purpose') ?? template?.line
@@ -144,6 +166,9 @@ async function offer({ flags, client, json }: Parameters<CommandHandler>[0]): Pr
       ...(does ? { does } : {}),
       ...(reports ? { reports } : {}),
       ...(template ? { templateId: template.id } : {}),
+      ...(template?.source === 'local'
+        ? { templateSource: 'local', templateSkills: [...template.skills] }
+        : {}),
       ...(worktrees.length ? { worktrees } : {})
     },
     agent
