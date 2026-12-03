@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { BOT_TEMPLATES } from './bot-templates'
+import { BOT_TEMPLATES, builtinBotTemplateView } from './bot-templates'
 import { BOT_TEMPLATE_SKILL_LINES } from './bot-template-view'
 import { botTemplateBotName, botTemplatePartWords, botTemplateTextKeys } from './bot-template-text'
 
@@ -67,7 +67,7 @@ const tZh = (key: string, fallback: string, values: Record<string, unknown> = {}
   (zhWords.get(key) ?? fallback).replace(/\{\{(\w+)\}\}/g, (match, name: string) =>
     name in values ? String(values[name]) : match
   )
-const standup = BOT_TEMPLATES.find((template) => template.id === 'standup')!
+const standup = builtinBotTemplateView(BOT_TEMPLATES.find((template) => template.id === 'standup')!)
 
 describe('a template in Chinese', () => {
   it('names the new bot in Chinese, free among the bots already there', () => {
@@ -78,7 +78,9 @@ describe('a template in Chinese', () => {
   })
 
   it('lists its skills, automations and schedules in Chinese', () => {
-    const template = BOT_TEMPLATES.find((entry) => entry.id === 'pr-review')!
+    const template = builtinBotTemplateView(
+      BOT_TEMPLATES.find((entry) => entry.id === 'pr-review')!
+    )
     const words = botTemplatePartWords(template, tZh)
     const own = zh.bots.templates['pr-review']
     expect(words.skills).toEqual([

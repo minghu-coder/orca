@@ -84,6 +84,8 @@ export const storedBotCreateOffer = lazyZodSchema(() =>
       reports: text,
       automations: z.array(z.string()).optional(),
       templateId: text,
+      templateSource: z.enum(['builtin', 'local']).optional(),
+      templateSkills: z.array(z.string()).optional(),
       mascot: text,
       worktrees: z.array(z.object({ id: z.string(), name: z.string() })).optional(),
       agent: text

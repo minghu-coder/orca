@@ -2,10 +2,10 @@ import { BOT_NAME_MAX_LENGTH, botFolderName } from '../bot-types'
 import {
   BOT_CONNECTOR_NAMES,
   BOT_TEMPLATE_CATEGORIES,
-  BOT_TEMPLATES,
   type BotTemplate,
   type BotTemplateCategory,
-  type BotTemplateSkill
+  type BotTemplateSkill,
+  type BotTemplateView
 } from './bot-templates'
 
 /** What each of our skills teaches, as the template pages list it. */
@@ -44,7 +44,7 @@ export function botTemplateEventParts(name: string): { trigger: string; action: 
 
 /** Whether a template matches a search: its name, line, category, connectors and skills. */
 export function botTemplateMatches(
-  template: BotTemplate,
+  template: BotTemplateView,
   query: string,
   categoryLabel: (category: BotTemplateCategory) => string,
   // Why: translated pages still find a template by the words they show, and by its English.
@@ -70,13 +70,12 @@ export function botTemplateMatches(
 
 /** The catalog in its category order, each category with the templates the search kept. */
 export function botTemplateGroups(
-  matches: (template: BotTemplate) => boolean
-): { category: BotTemplateCategory; templates: BotTemplate[] }[] {
+  templates: readonly BotTemplateView[],
+  matches: (template: BotTemplateView) => boolean
+): { category: BotTemplateCategory; templates: BotTemplateView[] }[] {
   return BOT_TEMPLATE_CATEGORIES.map((category) => ({
     category,
-    templates: BOT_TEMPLATES.filter(
-      (template) => template.category === category && matches(template)
-    )
+    templates: templates.filter((template) => template.category === category && matches(template))
   })).filter((group) => group.templates.length > 0)
 }
 

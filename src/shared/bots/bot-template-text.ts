@@ -1,6 +1,11 @@
 // Built-in template words as the template pages show them, in the UI language, under named keys
 // (`bots.templates.<id>.<field>`). Bots made from a template keep the English: display words only.
-import { BOT_TEMPLATES, type BotTemplate, type BotTemplateSkill } from './bot-templates'
+import {
+  BOT_TEMPLATES,
+  type BotTemplate,
+  type BotTemplateSkill,
+  type BotTemplateView
+} from './bot-templates'
 import { BOT_TEMPLATE_SKILL_LINES, botTemplateEventParts, freeBotName } from './bot-template-view'
 
 type Translate = (key: string, fallback: string, values?: Record<string, unknown>) => string
@@ -52,26 +57,26 @@ export function botTemplateTextKeys(template: BotTemplate): [key: string, englis
   )
 }
 
-const shown = (template: BotTemplate, field: string, english: string, t: Translate): string =>
+const shown = (template: BotTemplateView, field: string, english: string, t: Translate): string =>
   t(`bots.templates.${template.id}.${field}`, english)
 
-/** One of a template's own words in the UI language. */
+/** One of a template's own words in the UI language; a local template's words are shown as written. */
 export function botTemplateWord(
-  template: BotTemplate,
+  template: BotTemplateView,
   field: BotTemplateField,
   t: Translate
 ): string {
   const english =
     field === 'example1'
-      ? template.example[0]
+      ? (template.example?.[0] ?? '')
       : field === 'example2'
-        ? template.example[1]
+        ? (template.example?.[1] ?? '')
         : (template[field] ?? '')
   return english ? shown(template, field, english, t) : english
 }
 
 export function botTemplateScheduleWords(
-  template: BotTemplate,
+  template: BotTemplateView,
   schedule: BotTemplateSchedule,
   t: Translate
 ): { when: string; what: string } {
@@ -83,7 +88,7 @@ export function botTemplateScheduleWords(
 
 /** A template event's trigger and action, each translated after the English split. */
 export function botTemplateEventWords(
-  template: BotTemplate,
+  template: BotTemplateView,
   event: BotTemplateEvent,
   t: Translate
 ): { trigger: string; action: string | null } {
@@ -158,20 +163,28 @@ function translatedSkillName(skill: BotTemplateSkill, t: Translate): string {
 /** A new bot's name from a template: the name the UI shows, free among `taken`. Kept as proposed,
  *  its folder is still named from the template's English name (templateBotFolderName). */
 export function botTemplateBotName(
-  template: BotTemplate,
+  template: BotTemplateView,
   taken: readonly string[],
   t: Translate
 ): string {
   return freeBotName(botTemplateWord(template, 'name', t), taken)
 }
 
+const skillWords = (skill: string, t: Translate): { name: string; line: string } => {
+  if (!Object.hasOwn(BOT_TEMPLATE_SKILL_LINES, skill)) {
+    return { name: skill, line: '' }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Object.hasOwn proved the key is in BOT_TEMPLATE_SKILL_LINES, a Record keyed by BotTemplateSkill.
+  const known = skill as BotTemplateSkill
+  return { name: botTemplateSkillName(known, t), line: botTemplateSkillLine(known, t) }
+}
+
 /** A template's skills, automations and schedules as the pages list them, in the UI language. */
-export function botTemplatePartWords(template: BotTemplate, t: Translate) {
+export function botTemplatePartWords(template: BotTemplateView, t: Translate) {
   return {
     skills: template.skills.map((skill) => ({
       skill,
-      name: botTemplateSkillName(skill, t),
-      line: botTemplateSkillLine(skill, t)
+      ...skillWords(skill, t)
     })),
     events: template.events.map((event) => ({
       id: event.id,

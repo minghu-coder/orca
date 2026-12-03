@@ -87,6 +87,18 @@ export type BotTemplate = {
   example: readonly [string, string]
 }
 
+/** A built-in or local template, as the pages and creation read it. */
+export type BotTemplateView = Omit<BotTemplate, 'id' | 'skills' | 'example'> & {
+  id: string
+  skills: readonly string[]
+  example?: readonly [string, string]
+  source: 'builtin' | 'local'
+}
+
+export function builtinBotTemplateView(template: BotTemplate): BotTemplateView {
+  return { ...template, skills: [...template.skills], source: 'builtin' }
+}
+
 /** Connector names as product names; never translated. */
 export const BOT_CONNECTOR_NAMES: Record<BotPackageConnector, string> = {
   github: 'GitHub',
