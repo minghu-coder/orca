@@ -131,7 +131,7 @@ async function offer({ flags, client, json }: Parameters<CommandHandler>[0]): Pr
   }
   const agent = agentFlag(getOptionalStringFlag(flags, 'agent'))
   const templateId = getOptionalStringFlag(flags, 'template')
-  const templates = await readTemplates(client)
+  const templates = templateId === undefined ? [] : await readTemplates(client)
   const template =
     templateId === undefined ? null : (templates.find((entry) => entry.id === templateId) ?? null)
   if (templateId !== undefined && !template) {
