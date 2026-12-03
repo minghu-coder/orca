@@ -28342,6 +28342,7 @@
       "uploadOrPaste": "<upload>Upload</upload> or paste",
       "purposeLabel": "Identity",
       "purposePlaceholder": "Who it is and what it does",
+      "localSoulNote": "SOUL comes from this local template's file. Edit the file, or change it after creating the bot.",
       "uploadPasteOrDrop": "or upload, paste or drop your own",
       "pasteHint": "Paste an image with {{shortcut}}",
       "changePicture": "Change picture",
@@ -30007,6 +30008,11 @@
         "personal": "Personal assistant"
       },
       "paletteLine": "Bot template",
+      "local": "Local template",
+      "localTemplates": "Local templates",
+      "loadErrors": "{{count}} local templates couldn't load",
+      "loadWarnings": "{{count}} local template warnings",
+      "loading": "Loading templates…",
       "pr-review": {
         "name": "Pull request review",
         "line": "Reviews pull requests you’re asked to review and lists risky changes.",

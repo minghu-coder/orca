@@ -6,7 +6,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { BotAppBrandLogo, hasBotAppBrand } from '../apps/BotAppBrandLogo'
-import { BOT_CONNECTOR_NAMES, type BotTemplate } from '../../../../../shared/bots/bot-templates'
+import { BOT_CONNECTOR_NAMES, type BotTemplateView } from '../../../../../shared/bots/bot-templates'
 import { botTemplatePartWords } from '../../../../../shared/bots/bot-template-text'
 
 export function BotTemplateComesWithHeading(): React.JSX.Element {
@@ -65,7 +65,11 @@ function Row({
   )
 }
 
-export function BotTemplateComesWith({ template }: { template: BotTemplate }): React.JSX.Element {
+export function BotTemplateComesWith({
+  template
+}: {
+  template: BotTemplateView
+}): React.JSX.Element {
   const t = useTranslate()
   const muted = (text: string) => <span className="text-muted-foreground">{text}</span>
   const words = botTemplatePartWords(template, t)

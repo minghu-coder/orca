@@ -7,13 +7,15 @@ import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { BotAppBrandLogo, hasBotAppBrand } from './apps/BotAppBrandLogo'
-import {
-  BOT_CONNECTOR_NAMES,
-  type BotTemplate,
-  type BotTemplateSkill
-} from '../../../../shared/bots/bot-templates'
+import { BOT_CONNECTOR_NAMES, type BotTemplateView } from '../../../../shared/bots/bot-templates'
 import type { BotPackageConnector } from '../../../../shared/bots/bot-package'
+import type { BotProposal } from '../../../../shared/bots/bot-proposal'
 import { botTemplatePartWords } from '../../../../shared/bots/bot-template-text'
+import {
+  NewBotProposalFields,
+  NewBotTakesOver,
+  type NewBotProposalDraft
+} from './NewBotProposalFields'
 
 const appIcon = (kind: BotPackageConnector) =>
   hasBotAppBrand(kind) ? (
@@ -109,13 +111,13 @@ export function NewBotTemplateParts({
   kept,
   onKeptChange
 }: {
-  template: BotTemplate
+  template: BotTemplateView
   /** The picked computer applies template packages (`bots.templates.v2`). */
   packages: boolean
   /** Omitted when the Computer field already explains the block. */
   hostLabel?: string
-  kept: ReadonlySet<BotTemplateSkill>
-  onKeptChange: (skill: BotTemplateSkill, on: boolean) => void
+  kept: ReadonlySet<string>
+  onKeptChange: (skill: string, on: boolean) => void
 }): React.JSX.Element | null {
   const t = useTranslate()
   const [row, setRow] = useState<HTMLDivElement | null>(null)
@@ -249,6 +251,55 @@ export function NewBotTemplateParts({
           ))}
         </PartsChip>
       ) : null}
+    </div>
+  )
+}
+
+/** The template part of New bot: a built-in's parts, or a local template's words shown read-only. */
+export function NewBotTemplateSection({
+  template,
+  proposal,
+  draft,
+  packages,
+  hostLabel,
+  kept,
+  onKeptChange,
+  onDraftChange
+}: {
+  template: BotTemplateView | null
+  proposal?: BotProposal
+  draft: NewBotProposalDraft
+  packages: boolean
+  hostLabel?: string
+  kept: ReadonlySet<string>
+  onKeptChange: (skill: string, on: boolean) => void
+  onDraftChange: (draft: NewBotProposalDraft) => void
+}): React.JSX.Element | null {
+  if (template?.source === 'builtin') {
+    return (
+      <>
+        <NewBotTakesOver worktrees={proposal?.worktrees} />
+        <NewBotTemplateParts
+          template={template}
+          packages={packages}
+          hostLabel={hostLabel}
+          kept={kept}
+          onKeptChange={onKeptChange}
+        />
+      </>
+    )
+  }
+  if (!proposal) {
+    return null
+  }
+  return (
+    <div className="border-t border-border pt-4">
+      <NewBotProposalFields
+        draft={draft}
+        worktrees={proposal.worktrees}
+        readOnly={proposal.templateSource === 'local' || template?.source === 'local'}
+        onChange={onDraftChange}
+      />
     </div>
   )
 }
