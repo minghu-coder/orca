@@ -104,6 +104,20 @@ function PartRow({
   )
 }
 
+function OlderHostNote({ hostLabel }: { hostLabel: string }): React.JSX.Element {
+  const t = useTranslate()
+  const note = t(
+    'bots.new.parts.olderHost',
+    '{{host}} needs an Orca update to add skills and schedules',
+    { host: hostLabel }
+  )
+  return (
+    <p className="truncate text-xs text-muted-foreground" title={note}>
+      {note}
+    </p>
+  )
+}
+
 export function NewBotTemplateParts({
   template,
   packages,
@@ -122,19 +136,7 @@ export function NewBotTemplateParts({
   const t = useTranslate()
   const [row, setRow] = useState<HTMLDivElement | null>(null)
   if (!packages) {
-    if (!hostLabel) {
-      return null
-    }
-    const note = t(
-      'bots.new.parts.olderHost',
-      '{{host}} needs an Orca update to add skills and schedules',
-      { host: hostLabel }
-    )
-    return (
-      <p className="truncate text-xs text-muted-foreground" title={note}>
-        {note}
-      </p>
-    )
+    return hostLabel ? <OlderHostNote hostLabel={hostLabel} /> : null
   }
   const { skills, events, schedules, connectors } = template
   const words = botTemplatePartWords(template, t)
@@ -292,12 +294,14 @@ export function NewBotTemplateSection({
   if (!proposal) {
     return null
   }
+  const local = template?.source === 'local' || proposal.templateSource === 'local'
   return (
-    <div className="border-t border-border pt-4">
+    <div className="space-y-2 border-t border-border pt-4">
+      {local && !packages && hostLabel ? <OlderHostNote hostLabel={hostLabel} /> : null}
       <NewBotProposalFields
         draft={draft}
         worktrees={proposal.worktrees}
-        readOnly={proposal.templateSource === 'local' || template?.source === 'local'}
+        readOnly={local}
         onChange={onDraftChange}
       />
     </div>

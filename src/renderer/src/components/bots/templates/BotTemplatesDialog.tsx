@@ -53,6 +53,9 @@ const DETAIL_COLUMN_MIN_WIDTH = 896
 // Nothing to group until the catalog arrives.
 const EMPTY_CATALOG: BotTemplateCatalog = { templates: [], errors: [], warnings: [], root: '' }
 
+// A local template lives on this computer's disk; another host would resolve it to nothing.
+const LOCAL_HOSTS = [LOCAL_EXECUTION_HOST_ID] as const
+
 const CATEGORY_ICONS = {
   coding: CodeXml,
   releases: Rocket,
@@ -386,6 +389,7 @@ function BotTemplatesDialogContent({ onClose }: { onClose: () => void }): React.
               : undefined
           }
           templateView={creating.template ?? undefined}
+          hosts={creating.template?.source === 'local' ? LOCAL_HOSTS : undefined}
           initialPurpose={creating.purpose}
           returnFocusTo={invoker}
           // New bot has opened the bot's page by now.
