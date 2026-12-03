@@ -1,9 +1,13 @@
-// Create from a built-in template: the bot is made from the owner's reviewed seed (SOUL.md), then gets the
-// template's package from this host's own catalog: the skills the owner kept, schedules turned off, and
-// a setup note offering its event automations and connectors in its first chat.
+// Create from a template: the bot is made from the owner's reviewed seed (SOUL.md), then gets the
+// template's package: local first, else this host's built-in catalog. Either way only the skills the
+// owner kept, with schedules turned off and a setup note offering its events and connectors.
 import type { Bot } from '../../shared/bot-types'
 import { BOT_OWN_SKILLS_FOLDER } from '../../shared/bots/bot-package'
-import { botTemplate, type BotTemplate } from '../../shared/bots/bot-templates'
+import {
+  botTemplate,
+  type BotTemplate,
+  type BotTemplateView
+} from '../../shared/bots/bot-templates'
 import type { BotCreateParams } from '../../shared/rpc-contract/bots-params'
 import type { BotController, BotOrigin } from './bot-controller'
 import {
@@ -12,12 +16,20 @@ import {
   type BotPackageApplyDeps
 } from './bot-package-apply'
 import { BOT_TEMPLATE_SKILL_TEXT } from './bot-template-skill-text'
+import { localTemplatePackage } from './templates/local-bot-template-package'
 
 export type BotTemplateCreateParams = BotCreateParams & {
   fromTemplate: NonNullable<BotCreateParams['fromTemplate']>
 }
 
-export type BotTemplateCreateDeps = BotPackageApplyDeps & {
+export type BotTemplateCreationDeps = BotPackageApplyDeps & {
+  /** Local template by id, read at create time; null when the id is built-in or unknown. */
+  loadLocalTemplate?: (id: string) => Promise<{ dir: string; view: BotTemplateView } | null>
+  /** Tests may replace the package application; production uses applyBotPackage. */
+  applyPackage?: (bot: Bot, pkg: BotPackageApply) => Promise<Bot>
+}
+
+export type BotTemplateCreateDeps = BotTemplateCreationDeps & {
   bots: Pick<BotController, 'create' | 'delete'>
 }
 
@@ -57,21 +69,27 @@ export function templatePackage(
 }
 
 /** How a template makes a bot: its create params and origin, then its package once the bot exists. A
- *  template this host doesn't have (a newer client's catalog) makes the bot from its seed alone. */
+ *  local template wins over a built-in of the same id; one this host doesn't have makes the bot from
+ *  its seed alone. */
 export function botTemplateCreation(
-  deps: BotPackageApplyDeps,
+  deps: BotTemplateCreationDeps,
   input: BotTemplateCreateParams
 ): { params: BotCreateParams; origin?: BotOrigin; finish: (bot: Bot) => Promise<Bot> } {
   const { fromTemplate, ...params } = input
-  const template = botTemplate(fromTemplate.id)
-  if (!template) {
-    return { params, finish: async (bot) => bot }
-  }
   const agent = params.agent ?? 'claude'
+  const apply = (bot: Bot, pkg: BotPackageApply) =>
+    deps.applyPackage ? deps.applyPackage(bot, pkg) : applyBotPackage(deps, bot, pkg)
   return {
     params: { ...params, agent },
-    origin: { templateId: template.id },
-    finish: (bot) => applyBotPackage(deps, bot, templatePackage(template, fromTemplate.skills))
+    origin: { templateId: fromTemplate.id },
+    finish: async (bot) => {
+      const local = deps.loadLocalTemplate ? await deps.loadLocalTemplate(fromTemplate.id) : null
+      if (local) {
+        return apply(bot, await localTemplatePackage(local.dir, local.view, fromTemplate.skills))
+      }
+      const template = botTemplate(fromTemplate.id)
+      return template ? apply(bot, templatePackage(template, fromTemplate.skills)) : bot
+    }
   }
 }
 
