@@ -19,6 +19,7 @@ import {
   builtinBotTemplateView,
   type BotTemplateView
 } from '../../../shared/bots/bot-templates'
+import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
 import { currentBotsRootPaths, profileContentFolder, type BotsRootPaths } from '../bot-home'
 import { readLocalTemplateTextFile, walkLocalTemplateSkillFiles } from './local-bot-template-files'
 
@@ -51,7 +52,7 @@ export async function loadLocalBotTemplate(
   )
   let parsed: unknown
   try {
-    parsed = JSON.parse(manifestText)
+    parsed = JSON.parse(manifestText.replace(/^\uFEFF/u, ''))
   } catch {
     throw new Error('template.json is not valid JSON')
   }
@@ -68,6 +69,15 @@ export async function loadLocalBotTemplate(
   const soulSecret = scanBotText(soul).find((flag) => flag.kind === 'secret')
   if (soulSecret) {
     warnings.push(`SOUL.md:${soulSecret.line} looks like a secret`)
+  }
+  if (manifest.skills.length > 0) {
+    const skillsInfo = await lstat(join(dir, 'skills'))
+    if (skillsInfo.isSymbolicLink()) {
+      throw new Error('skills is a symbolic link')
+    }
+    if (!skillsInfo.isDirectory()) {
+      throw new Error('skills is not a directory')
+    }
   }
   let total = 0
   let count = 0
@@ -111,6 +121,10 @@ async function readRoot(root: string): Promise<{ entries: string[]; warning: str
       warning: null
     }
   } catch (error) {
+    const code = errnoCodeOrUnknown(error)
+    if (code === 'ENOENT' || code === 'ENOTDIR') {
+      return { entries: [], warning: null }
+    }
     return { entries: [], warning: `Couldn't read ${root}: ${messageOf(error)}` }
   }
 }
@@ -151,9 +165,21 @@ export async function loadLocalBotTemplateById(
     return null
   }
   const dir = join(root, id)
-  const info = await lstat(dir).catch(() => null)
-  if (!info?.isDirectory() || info.isSymbolicLink()) {
+  const info = await lstat(dir).catch((error: unknown) => {
+    const code = errnoCodeOrUnknown(error)
+    if (code === 'ENOENT' || code === 'ENOTDIR') {
+      return null
+    }
+    throw error
+  })
+  if (!info) {
     return null
+  }
+  if (info.isSymbolicLink()) {
+    throw new Error('The template folder is a symbolic link')
+  }
+  if (!info.isDirectory()) {
+    throw new Error('The template folder is not a directory')
   }
   return { dir, view: (await loadLocalBotTemplate(dir, id)).view }
 }

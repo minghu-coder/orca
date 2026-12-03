@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { loadBotTemplates } from './bot-template-catalog'
+import { loadBotTemplates, loadLocalBotTemplateById } from './bot-template-catalog'
 
 function manifest(name: string) {
   return {
@@ -66,5 +66,51 @@ describe('loadBotTemplates', () => {
     const catalog = await loadBotTemplates({ root })
     expect(catalog.errors.some((entry) => entry.folder === 'linked')).toBe(true)
     expect(catalog.errors.some((entry) => entry.folder === 'missing-skill')).toBe(true)
+  })
+
+  it('treats a missing root as an empty directory without a warning', async () => {
+    const parent = mkdtempSync(join(tmpdir(), 'orca-template-catalog-'))
+    const catalog = await loadBotTemplates({ root: join(parent, 'absent') })
+    expect(catalog.errors).toEqual([])
+    expect(catalog.warnings).toEqual([])
+  })
+
+  it('rejects a symlinked skills folder', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'orca-template-catalog-'))
+    const outside = mkdtempSync(join(tmpdir(), 'orca-template-skills-'))
+    mkdirSync(join(outside, 'shared-skill'))
+    writeFileSync(join(outside, 'shared-skill', 'SKILL.md'), '# skill\n')
+    const dir = template(root, 'linked-skills', { ...manifest('Linked'), skills: ['shared-skill'] })
+    symlinkSync(outside, join(dir, 'skills'), process.platform === 'win32' ? 'junction' : 'dir')
+    const catalog = await loadBotTemplates({ root })
+    expect(catalog.errors.some((entry) => entry.folder === 'linked-skills')).toBe(true)
+  })
+
+  it('accepts a template.json with a UTF-8 BOM', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'orca-template-catalog-'))
+    const dir = join(root, 'bom')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(
+      join(dir, 'template.json'),
+      `${String.fromCharCode(0xfeff)}${JSON.stringify(manifest('Bom'))}`
+    )
+    writeFileSync(join(dir, 'SOUL.md'), '# bom\n')
+    const catalog = await loadBotTemplates({ root })
+    expect(catalog.templates.some((entry) => entry.id === 'bom')).toBe(true)
+    expect(catalog.errors).toEqual([])
+  })
+
+  it('loadLocalBotTemplateById: absent is null, existing invalid folders throw', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'orca-template-catalog-'))
+    expect(await loadLocalBotTemplateById('absent', root)).toBeNull()
+
+    const outside = mkdtempSync(join(tmpdir(), 'orca-template-outside-'))
+    writeFileSync(join(outside, 'template.json'), JSON.stringify(manifest('Outside')))
+    writeFileSync(join(outside, 'SOUL.md'), '# x\n')
+    symlinkSync(outside, join(root, 'linked'), process.platform === 'win32' ? 'junction' : 'dir')
+    await expect(loadLocalBotTemplateById('linked', root)).rejects.toThrow()
+
+    template(root, 'invalid', { ...manifest('Invalid'), extra: true })
+    await expect(loadLocalBotTemplateById('invalid', root)).rejects.toThrow()
   })
 })
