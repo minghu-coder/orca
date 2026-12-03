@@ -93,10 +93,13 @@ export type BotsRootPaths = {
 // A shared-home SSH server's per-machine data root, `~/.orca-<machine key prefix>`.
 const MACHINE_DATA_ROOT = /^\.orca-[a-f0-9]{8}$/u
 
-/** The hidden Bots project group's folder: `~/.orca/bots` for every profile a real setup runs on
- *  (desktop, shared dev, orcad's defaults, shared-home servers), `<userData>/bots` for any other
- *  data folder, so isolated runs never write into the real setup. */
-export function botsRootFolder(paths: BotsRootPaths = currentBotsRootPaths()): string {
+/** A profile-wide content folder: `~/.orca/<name>` for every profile a real setup runs on (desktop,
+ *  shared dev, orcad's defaults, shared-home servers), `<userData>/<name>` for any other data folder,
+ *  so isolated runs never write into the real setup. */
+export function profileContentFolder(
+  name: 'bots' | 'bot-templates',
+  paths: BotsRootPaths = currentBotsRootPaths()
+): string {
   // Case-folded: app.setName can recase a default profile's path on case-insensitive disks.
   const comparable = (path: string) => normalizeRuntimePathForComparison(path).toLowerCase()
   const userData = comparable(paths.userData)
@@ -110,11 +113,16 @@ export function botsRootFolder(paths: BotsRootPaths = currentBotsRootPaths()): s
     comparable(dirname(paths.userData)) === comparable(paths.home) &&
     MACHINE_DATA_ROOT.test(basename(userData))
   return standardProfiles.includes(userData) || machineDataRoot
-    ? join(paths.home, '.orca', 'bots')
-    : join(paths.userData, 'bots')
+    ? join(paths.home, '.orca', name)
+    : join(paths.userData, name)
 }
 
-function currentBotsRootPaths(): BotsRootPaths {
+/** The hidden Bots project group's folder. */
+export function botsRootFolder(paths: BotsRootPaths = currentBotsRootPaths()): string {
+  return profileContentFolder('bots', paths)
+}
+
+export function currentBotsRootPaths(): BotsRootPaths {
   return {
     userData: getCanonicalUserDataPath(),
     appData: getAppEnvironment().getPath('appData'),
