@@ -83,9 +83,19 @@ export function botTemplateCreation(
     params: { ...params, agent },
     origin: { templateId: fromTemplate.id },
     finish: async (bot) => {
-      const local = deps.loadLocalTemplate ? await deps.loadLocalTemplate(fromTemplate.id) : null
-      if (local) {
-        return apply(bot, await localTemplatePackage(local.dir, local.view, fromTemplate.skills))
+      let local: { dir: string; view: BotTemplateView } | null = null
+      try {
+        local = deps.loadLocalTemplate ? await deps.loadLocalTemplate(fromTemplate.id) : null
+        if (local) {
+          return await apply(
+            bot,
+            await localTemplatePackage(local.dir, local.view, fromTemplate.skills)
+          )
+        }
+      } catch (error) {
+        // A local template that fails before the package applies would leave a seed-only bot behind.
+        await deps.bots.delete({ botId: bot.id, deleteFolder: true }).catch(() => undefined)
+        throw error
       }
       const template = botTemplate(fromTemplate.id)
       return template ? apply(bot, templatePackage(template, fromTemplate.skills)) : bot
