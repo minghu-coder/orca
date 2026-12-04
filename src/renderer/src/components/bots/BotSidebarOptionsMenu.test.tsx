@@ -24,6 +24,7 @@ vi.mock('@/components/sidebar/worktree-list/controls/FilterToggleRow', () => ({
 }))
 vi.mock('@/components/ui/dropdown-menu', () => ({
   DropdownMenuLabel: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  DropdownMenuItem: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   DropdownMenuSeparator: () => null
 }))
 

@@ -48,6 +48,16 @@ const HandToBotFlow = lazy(() =>
   }))
 )
 const BotTemplatesDialog = lazy(() => import('../components/bots/templates/BotTemplatesDialog'))
+const BotDirectoryExportDialog = lazy(() =>
+  import('../components/bots/directory/BotDirectoryExportDialog').then((module) => ({
+    default: module.BotDirectoryExportDialog
+  }))
+)
+const BotDirectoryImportDialog = lazy(() =>
+  import('../components/bots/directory/BotDirectoryImportDialog').then((module) => ({
+    default: module.BotDirectoryImportDialog
+  }))
+)
 const BotShareReceiveFlow = lazy(() =>
   import('../components/bots/sharing/BotShareReceiveFlow').then((module) => ({
     default: module.BotShareReceiveFlow
@@ -129,6 +139,24 @@ function BotTemplatesMount(): React.JSX.Element | null {
   ) : null
 }
 
+function BotDirectoryExportMount(): React.JSX.Element | null {
+  const open = useAppStore((s) => s.activeModal === 'bot-directory-export')
+  return open ? (
+    <Suspense fallback={null}>
+      <BotDirectoryExportDialog />
+    </Suspense>
+  ) : null
+}
+
+function BotDirectoryImportMount(): React.JSX.Element | null {
+  const open = useAppStore((s) => s.activeModal === 'bot-directory-import')
+  return open ? (
+    <Suspense fallback={null}>
+      <BotDirectoryImportDialog />
+    </Suspense>
+  ) : null
+}
+
 function HandToBotMount(): React.JSX.Element | null {
   const request = useHandToBotRequest()
   return request ? (
@@ -153,6 +181,8 @@ function ActivePage({ layout }: { layout: AppChromeLayout }): React.JSX.Element 
       {activeView === 'plugins' ? <PluginsPage /> : null}
       <BotShareReceiveMount />
       <BotTemplatesMount />
+      <BotDirectoryExportMount />
+      <BotDirectoryImportMount />
       <HandToBotMount />
       <Suspense fallback={null}>
         <GitHubInstallMount />
