@@ -192,6 +192,11 @@ import {
   ConnectorConnectStart,
   ConnectorConnectWait
 } from './bots-connector-setup-params'
+import {
+  BotDirectoryExport,
+  BotDirectoryImportApply,
+  BotDirectoryImportScan
+} from './bots-directory-params'
 import { BotImportDoneCard, BotImportPlanCard, BotImportSources } from './bots-import-params'
 import {
   BotItemsAdd,
@@ -257,6 +262,7 @@ import {
   BotShareStatusParams,
   BotShareStop
 } from './bots-share-params'
+import { BotTemplatesList } from './bots-templates-params'
 import {
   BotToolAdd,
   BotToolFinishSignIn,
@@ -1377,6 +1383,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.create': BotCreate,
   'bots.createOffer': BotCreateOfferRequest,
   'bots.delete': BotDelete,
+  'bots.directory.export': BotDirectoryExport,
+  'bots.directory.import.apply': BotDirectoryImportApply,
+  'bots.directory.import.scan': BotDirectoryImportScan,
   'bots.github.setDefaultBot': BotGitHubDefaultBot,
   'bots.github.state': null,
   'bots.github.unlink': BotGitHubUnlink,
@@ -1450,6 +1459,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.suggestions.dismiss': BotSuggestionAct,
   'bots.suggestions.start': BotSuggestionAct,
   'bots.takeOver': BotTakeOverParams,
+  'bots.templates.list': BotTemplatesList,
   'bots.templates.suggest': null,
   'bots.tidyUp.get': BotTidyUpAct,
   'bots.tidyUp.now': BotTidyUpAct,

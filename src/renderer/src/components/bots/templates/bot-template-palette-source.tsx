@@ -6,10 +6,14 @@ import {
 } from '@/components/cmd-j/palette-extra-results'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotsEnabled } from '@/lib/bot-catalog'
-import { BOT_TEMPLATES } from '../../../../../shared/bots/bot-templates'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import type { BotTemplateView } from '../../../../../shared/bots/bot-templates'
 import { botTemplateWord } from '../../../../../shared/bots/bot-template-text'
 import { BotTemplateMascot } from './BotTemplateMascot'
 import { openBotTemplates } from './bot-templates-open'
+import { useBotTemplates } from './use-bot-templates'
+
+const NO_TEMPLATES: BotTemplateView[] = []
 
 /** Bot templates in Cmd+J, for a typed query only; Enter opens the Bot templates dialog on that template. */
 export function useBotTemplatePaletteSource({
@@ -21,11 +25,13 @@ export function useBotTemplatePaletteSource({
 }): PaletteExtraSource | null {
   const t = useTranslate()
   const shown = useBotsEnabled()
+  const read = useBotTemplates(true, LOCAL_EXECUTION_HOST_ID)
+  const templates = read.status === 'ready' ? read.catalog.templates : NO_TEMPLATES
   const results = useMemo((): PaletteExtraResult[] => {
     if (!shown || !visible || !query.trim()) {
       return []
     }
-    return BOT_TEMPLATES.flatMap((template, order): PaletteExtraResult[] => {
+    return templates.flatMap((template, order): PaletteExtraResult[] => {
       const id = `bot-template:${template.id}`
       const name = botTemplateWord(template, 'name', t)
       const line = botTemplateWord(template, 'line', t)
@@ -55,13 +61,16 @@ export function useBotTemplatePaletteSource({
               lastActiveAt: null,
               order,
               leading: <BotTemplateMascot template={template} className="size-4 rounded" />,
-              line: t('bots.templates.paletteLine', 'Bot template'),
+              line:
+                template.source === 'local'
+                  ? t('bots.templates.local', 'Local template')
+                  : t('bots.templates.paletteLine', 'Bot template'),
               onSelect: () => openBotTemplates(template.id)
             }
           ]
         : []
     })
-  }, [query, shown, t, visible])
+  }, [query, shown, t, templates, visible])
   return useMemo(
     () =>
       shown

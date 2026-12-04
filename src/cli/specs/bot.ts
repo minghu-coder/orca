@@ -32,7 +32,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       ...BOT_NOTES,
       "Run it from a bot's chat when your owner asks for a new bot, or work fits no bot `orca bot list` shows. Nothing is created until they press Create bot (or Edit it first).",
-      '--purpose becomes the first line of its SOUL.md, written before its first turn; it starts by reading and reporting only. --template takes a built-in template id (pr-review, release, support…; a wrong id lists them all) and fills --name, --purpose, --watches, --does and --reports when you leave them out.',
+      '--purpose becomes the first line of its SOUL.md, written before its first turn; it starts by reading and reporting only. --template takes a built-in or local template id (`orca` lists both in the error when the id is wrong) and fills --name, --purpose, --watches, --does and --reports when you leave them out.',
       "--worktree takes id:<id> or name:<workspace name>, as `orca worktree ps` shows them; the new bot's first turn takes each over. Repeat it for several.",
       '--agent: the agent the new bot runs on (claude, codex…; a wrong id lists them all). Your owner sees it on the card and can change it. Default: the agent you run on.'
     ]
@@ -265,6 +265,33 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       'Run from a bot’s chat it changes that bot; the chat shows what changed.',
       '--focus "" clears it, so the bot looks for anything waiting on its owner.'
+    ]
+  },
+  {
+    path: ['bot', 'export'],
+    summary: 'Write every bot, or the ones you name, to a folder as readable snapshots',
+    usage:
+      'orca bot export --dir <path> [--bot <name|id|folder>]... [--include-generated] [--strict] [--force] [--prune] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'dir', 'bot', 'include-generated', 'strict', 'force', 'prune'],
+    repeatableFlags: ['bot'],
+    booleanFlags: ['include-generated', 'strict', 'force', 'prune'],
+    notes: [
+      'Writes orca-bots-export.json and one folder per bot: bot.json, SOUL.md, MEMORY.md, memory/, skills/ and automations.json. No chats, run history or credentials.',
+      '--strict fails a bot whose files look like they hold a secret; otherwise it is a warning. --prune removes bot folders an earlier export left and this one does not write.'
+    ]
+  },
+  {
+    path: ['bot', 'import', 'dir'],
+    summary: 'Restore bots from an exported folder, after showing what would change',
+    usage:
+      'orca bot import dir <path> [--dry-run] [--on-conflict=skip|create|update] [--prune] [--bot <name|id|folder>]... [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'path', 'dry-run', 'on-conflict', 'prune', 'bot'],
+    positionalArgs: ['path'],
+    repeatableFlags: ['bot'],
+    booleanFlags: ['dry-run', 'prune'],
+    notes: [
+      'Matches by the exported id, then folder, then name. --dry-run prints the plan; without it the plan is applied.',
+      '--prune also removes files and automations the snapshot does not have. Connectors and chat history are never changed.'
     ]
   }
 ]

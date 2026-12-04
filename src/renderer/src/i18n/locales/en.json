@@ -28257,6 +28257,49 @@
     "terminalUnverifiable": "Orca couldn't check whether the WSL distro {{distro}} is running, so it didn't start this terminal. Start the distro, then try again."
   },
   "bots": {
+    "directory": {
+      "title": "Bots",
+      "chooseFolder": "Choose folder…",
+      "paletteLine": "Bots",
+      "rowSummary": "{{status}} · {{files}} files · {{automations}} automations",
+      "action": {
+        "skip": "Skip",
+        "create": "Create",
+        "update": "Update"
+      },
+      "status": {
+        "conflict": "Conflict",
+        "invalid": "Invalid"
+      },
+      "needsAttention": {
+        "connector": "Connect {{name}}",
+        "automationTarget": "Choose a target for the automation {{name}}"
+      },
+      "export": {
+        "title": "Export bots to a folder",
+        "includeGenerated": "Include generated files (AGENTS.md, CLAUDE.md, import/)",
+        "strict": "Fail a bot whose files look like they hold a secret",
+        "run": "Export",
+        "done": "Exported {{count}} bots to {{dir}}",
+        "failed": "Could not export",
+        "stale": "Not in this export",
+        "warnings": "Warnings",
+        "palette": "Export bots to a folder",
+        "menu": "Export bots to a folder…"
+      },
+      "import": {
+        "title": "Import bots from a folder",
+        "prune": "Delete files and automations the snapshot does not have",
+        "run": "Apply",
+        "done": "Created {{created}}, updated {{updated}}, skipped {{skipped}}",
+        "expires": "This plan expires at {{time}}",
+        "failed": "Could not import",
+        "warnings": "Warnings",
+        "needsAttention": "Needs attention",
+        "palette": "Import bots from a folder",
+        "menu": "Import bots from a folder…"
+      }
+    },
     "row": {
       "deleteTitle": "Delete {{name}}?",
       "deleteDescription": "Its folder stays at {{path}}, with its soul and memory.",
@@ -28342,6 +28385,7 @@
       "uploadOrPaste": "<upload>Upload</upload> or paste",
       "purposeLabel": "Identity",
       "purposePlaceholder": "Who it is and what it does",
+      "localSoulNote": "SOUL comes from this local template's file. Edit the file, or change it after creating the bot.",
       "uploadPasteOrDrop": "or upload, paste or drop your own",
       "pasteHint": "Paste an image with {{shortcut}}",
       "changePicture": "Change picture",
@@ -30007,6 +30051,11 @@
         "personal": "Personal assistant"
       },
       "paletteLine": "Bot template",
+      "local": "Local template",
+      "localTemplates": "Local templates",
+      "loadErrors": "{{count}} local templates couldn't load",
+      "loadWarnings": "{{count}} local template warnings",
+      "loading": "Loading templates…",
       "pr-review": {
         "name": "Pull request review",
         "line": "Reviews pull requests you’re asked to review and lists risky changes.",

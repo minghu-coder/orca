@@ -162,8 +162,11 @@ export function botCreateOfferOrigin(
   shown: BotOfferShownText = asWritten
 ): string {
   const template = botTemplate(proposal.templateId)
-  return template
-    ? say('originTemplate', { template: shown(template.name), bot: proposerName })
+  // Local names are shown as written, so they are not translated.
+  const templateName =
+    proposal.templateSource === 'local' ? proposal.name : template ? shown(template.name) : null
+  return templateName
+    ? say('originTemplate', { template: templateName, bot: proposerName })
     : say('origin', { bot: proposerName })
 }
 

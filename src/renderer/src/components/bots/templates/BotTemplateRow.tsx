@@ -1,9 +1,9 @@
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import type { BotTemplate } from '../../../../../shared/bots/bot-templates'
+import type { BotTemplateView } from '../../../../../shared/bots/bot-templates'
 import { botTemplateWord } from '../../../../../shared/bots/bot-template-text'
-import { BotTemplateNeedsSetupBadge } from './BotTemplateDetail'
+import { BotTemplateLocalBadge, BotTemplateNeedsSetupBadge } from './BotTemplateDetail'
 import { BotTemplateMascot } from './BotTemplateMascot'
 
 export function BotTemplateRow({
@@ -13,7 +13,7 @@ export function BotTemplateRow({
   onUse,
   rowRef
 }: {
-  template: BotTemplate
+  template: BotTemplateView
   current: boolean
   onSelect: () => void
   onUse: () => void
@@ -39,6 +39,7 @@ export function BotTemplateRow({
       <div className="min-w-0 flex-1">
         <span className="flex min-w-0 items-baseline gap-2">
           <span className="truncate text-sm font-medium text-foreground">{name}</span>
+          {template.source === 'local' ? <BotTemplateLocalBadge /> : null}
           {template.needsSetup ? <BotTemplateNeedsSetupBadge /> : null}
         </span>
         <p className="truncate text-xs leading-5 text-muted-foreground">

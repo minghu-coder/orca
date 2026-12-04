@@ -1,8 +1,13 @@
 import { expect, it } from 'vitest'
 import { translate as t } from '@/i18n/i18n'
 import { suggestedBotPurpose } from '../../../../shared/bots/hand-over-workspace'
-import { botTemplate } from '../../../../shared/bots/bot-templates'
-import { draftOf, hasUnsavedNewBotDraft, identityTooLong } from './new-bot-draft'
+import { botTemplate, builtinBotTemplateView } from '../../../../shared/bots/bot-templates'
+import {
+  draftOf,
+  hasUnsavedNewBotDraft,
+  identityTooLong,
+  initialTemplateSkills
+} from './new-bot-draft'
 
 it('refuses a blank draft whose purpose is over 1,000 characters', () => {
   expect(identityTooLong(undefined, { purpose: 'x'.repeat(1001) }, t)).toBe(true)
@@ -28,6 +33,33 @@ it('counts non-text setup — a picture or agent choice, a skill switched off �
   expect(hasUnsavedNewBotDraft(untouched, opened)).toBe(false)
   expect(hasUnsavedNewBotDraft({ ...untouched, setupDirty: true }, opened)).toBe(true)
   expect(hasUnsavedNewBotDraft({ ...untouched, skills: new Set() }, opened)).toBe(true)
+})
+
+it('compares a local override against its own skills, not the built-in’s', () => {
+  const proposal = {
+    name: 'Reviewer',
+    purpose: 'Reviews PRs',
+    templateId: 'pr-review',
+    templateSource: 'local' as const,
+    templateSkills: ['my-skill']
+  }
+  const opened = { proposal, fromShare: false, initialName: undefined, initialPurpose: undefined }
+  const draft = draftOf(proposal)
+  const builtin = builtinBotTemplateView(botTemplate('pr-review')!)
+  expect(initialTemplateSkills(proposal, builtin)).toEqual(['my-skill'])
+  const untouched = {
+    typedName: 'Reviewer',
+    draft,
+    setupDirty: false,
+    skills: new Set(['my-skill'])
+  }
+  expect(hasUnsavedNewBotDraft(untouched, opened)).toBe(false)
+  expect(
+    hasUnsavedNewBotDraft(
+      { ...untouched, skills: new Set(botTemplate('pr-review')?.skills ?? []) },
+      opened
+    )
+  ).toBe(true)
 })
 
 it('cuts a hand-over purpose without splitting a character', () => {

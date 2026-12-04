@@ -20,6 +20,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
@@ -32,19 +33,28 @@ import { openBotShareLink } from '../sharing/bot-share-receive-open'
 import { templateProposal } from '../../../../../shared/bots/bot-proposal'
 import {
   BOT_TEMPLATE_CATEGORIES,
-  type BotTemplate,
-  type BotTemplateCategory
+  type BotTemplateCategory,
+  type BotTemplateView
 } from '../../../../../shared/bots/bot-templates'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import type { BotTemplateCatalog } from '../../../../../shared/bots/local-bot-template'
 import { botTemplateGroups, botTemplateMatches } from '../../../../../shared/bots/bot-template-view'
 import { botTemplateBotName, botTemplateText } from '../../../../../shared/bots/bot-template-text'
-import { BotTemplateDetail } from './BotTemplateDetail'
+import { BotTemplateCatalogNotes, BotTemplateDetail } from './BotTemplateDetail'
 import { BotTemplateRow } from './BotTemplateRow'
 import { botTemplateCategoryLabel } from './bot-template-labels'
 import { BotTemplatesEmpty } from './BotTemplatesEmpty'
+import { useBotTemplates } from './use-bot-templates'
 
 // Below this dialog width the detail column folds away (the @max-[56rem] classes, 896px) and a row opens
 // the detail in place of the list.
 const DETAIL_COLUMN_MIN_WIDTH = 896
+
+// Nothing to group until the catalog arrives.
+const EMPTY_CATALOG: BotTemplateCatalog = { templates: [], errors: [], warnings: [], root: '' }
+
+// A local template lives on this computer's disk; another host would resolve it to nothing.
+const LOCAL_HOSTS = [LOCAL_EXECUTION_HOST_ID] as const
 
 const CATEGORY_ICONS = {
   coding: CodeXml,
@@ -65,7 +75,7 @@ export default function BotTemplatesDialog(): React.JSX.Element {
   )
 }
 
-type Creating = { template: BotTemplate | null; purpose?: string }
+type Creating = { template: BotTemplateView | null; purpose?: string }
 
 function BotTemplatesDialogContent({ onClose }: { onClose: () => void }): React.JSX.Element {
   const t = useTranslate()
@@ -87,7 +97,10 @@ function BotTemplatesDialogContent({ onClose }: { onClose: () => void }): React.
   const invoker = useRef<HTMLElement | null>(null)
 
   const label = (category: BotTemplateCategory) => botTemplateCategoryLabel(category, t)
+  const read = useBotTemplates(true, LOCAL_EXECUTION_HOST_ID)
+  const catalog = read.status === 'ready' ? read.catalog : EMPTY_CATALOG
   const groups = botTemplateGroups(
+    catalog.templates,
     (template) =>
       (!category || template.category === category) &&
       botTemplateMatches(template, query, label, (english) => botTemplateText(english, t))
@@ -96,11 +109,11 @@ function BotTemplatesDialogContent({ onClose }: { onClose: () => void }): React.
   const selectedId = picked ?? asked ?? lastSelected
   const selected = shown.find((template) => template.id === selectedId) ?? shown[0] ?? null
 
-  const pick = (template: BotTemplate): void => {
+  const pick = (template: BotTemplateView): void => {
     setPicked(template.id)
     remember(template.id)
   }
-  const select = (template: BotTemplate): void => {
+  const select = (template: BotTemplateView): void => {
     pick(template)
     rows.current.get(template.id)?.scrollIntoView({ block: 'nearest' })
   }
@@ -109,7 +122,7 @@ function BotTemplatesDialogContent({ onClose }: { onClose: () => void }): React.
     invoker.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
     setCreating(next)
   }
-  const startFrom = (template: BotTemplate): void => openNewBot({ template })
+  const startFrom = (template: BotTemplateView): void => openNewBot({ template })
   const narrow = (): boolean => (contentRef.current?.clientWidth ?? 0) < DETAIL_COLUMN_MIN_WIDTH
 
   // Grown back past the fold, the detail column shows again; narrowing later starts from the list.
@@ -266,7 +279,15 @@ function BotTemplatesDialogContent({ onClose }: { onClose: () => void }): React.
                 </div>
               </div>
               <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek">
-                {shown.length === 0 ? (
+                {read.status === 'loading' ? (
+                  <div
+                    role="status"
+                    className="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground"
+                  >
+                    <LoadingSpinner className="size-4" />
+                    {t('bots.templates.loading', 'Loading templates…')}
+                  </div>
+                ) : shown.length === 0 ? (
                   <BotTemplatesEmpty
                     query={query}
                     onClear={() => {
@@ -319,6 +340,9 @@ function BotTemplatesDialogContent({ onClose }: { onClose: () => void }): React.
                     })}
                   </div>
                 )}
+                {catalog.errors.length > 0 || catalog.warnings.length > 0 ? (
+                  <BotTemplateCatalogNotes errors={catalog.errors} warnings={catalog.warnings} />
+                ) : null}
               </div>
             </div>
           </div>
@@ -364,6 +388,8 @@ function BotTemplatesDialogContent({ onClose }: { onClose: () => void }): React.
                 })
               : undefined
           }
+          templateView={creating.template ?? undefined}
+          hosts={creating.template?.source === 'local' ? LOCAL_HOSTS : undefined}
           initialPurpose={creating.purpose}
           returnFocusTo={invoker}
           // New bot has opened the bot's page by now.

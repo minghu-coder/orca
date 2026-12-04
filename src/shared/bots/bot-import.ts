@@ -83,19 +83,22 @@ export function botImportKickoff(from: BotImportedFrom, botName: string): string
 
 /** Orca's first turn to a new bot, sent again by Try again: an import's for a bot made from another
  *  app's, a link's for one made from a shared link, a template's for one made from a template. */
-export function botFirstKickoff(bot: {
-  name: string
-  importedFrom?: BotImportedFrom
-  sharedFrom?: Pick<BotSharedFrom, 'sharedBy'>
-  templateId?: string
-}): string {
+export function botFirstKickoff(
+  bot: {
+    name: string
+    importedFrom?: BotImportedFrom
+    sharedFrom?: Pick<BotSharedFrom, 'sharedBy'>
+    templateId?: string
+  },
+  templateName?: string
+): string {
   if (bot.importedFrom) {
     return botImportKickoff(bot.importedFrom, bot.name)
   }
   if (bot.sharedFrom) {
     return botShareKickoff(bot.sharedFrom)
   }
-  const template = botTemplate(bot.templateId)
+  const template = templateName ? { name: templateName } : botTemplate(bot.templateId)
   return template ? botTemplateKickoff(template) : BOT_CREATED_KICKOFF
 }
 

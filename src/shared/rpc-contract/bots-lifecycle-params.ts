@@ -27,6 +27,7 @@ import { BotLaunchSchema } from '../bots/bot-launch'
 import { BOT_OFFER_ALREADY_ANSWERED, BotOfferAnswerUpdateSchema } from '../bots/bot-offer-answers'
 import { OptionalBoolean, requiredString } from './rpc-param-primitives'
 import { ACCESS_REQUEST_TOKEN_PATTERN } from '../connector-bot-access-contract'
+import { BOT_TEMPLATE_SKILLS_MAX } from '../bots/bot-templates'
 
 /** Why a bots.* call refused. */
 export const BOT_ERROR_CODES = [
@@ -71,7 +72,7 @@ export const BotCreate = lazyZodSchema(() =>
     fromTemplate: z
       .object({
         id: z.string().min(1).max(64),
-        skills: z.array(z.string().min(1).max(64)).max(32)
+        skills: z.array(z.string().min(1).max(64)).max(BOT_TEMPLATE_SKILLS_MAX)
       })
       .optional(),
     /** With `fromTemplate`: the template's name as the client showed it, in its own language. A bot

@@ -12,6 +12,7 @@ import { BOT_AGENTS, type Bot, type BotAgent, BotNameSchema } from '../bot-types
 import { tuiAgentDisplayName } from '../agent-launch/catalog/tui-agent-display-names'
 import {
   BOT_CONNECTOR_NAMES,
+  BOT_TEMPLATE_SKILLS_MAX,
   type BotTemplate,
   botTemplate,
   isLegacyBotTemplateId
@@ -61,7 +62,11 @@ export const BotProposalSchema = lazyZodSchema(() =>
     /** Workspaces it is made for: its first turn offers to take them over. */
     worktrees: z.array(HandedWorkspaceSchema).max(HANDED_WORKSPACES_MAX).optional(),
     /** The agent a bot's card asks for (`--agent`); absent, the card makes it on its proposer's. */
-    agent: z.enum(BOT_AGENTS).optional()
+    agent: z.enum(BOT_AGENTS).optional(),
+    /** Where the template came from; local templates are applied by the host from disk. */
+    templateSource: z.enum(['builtin', 'local']).optional(),
+    /** A local template's skills, so create can send them without reading the host's disk here. */
+    templateSkills: z.array(z.string().min(1).max(64)).max(BOT_TEMPLATE_SKILLS_MAX).optional()
   })
 )
 
@@ -69,9 +74,16 @@ export type BotProposal = z.infer<typeof BotProposalSchema>
 
 /** A template as a proposal, for the owner to edit before creating. */
 export function templateProposal(
-  template: BotTemplate,
+  template: Pick<
+    BotTemplate,
+    'id' | 'name' | 'mascot' | 'line' | 'watches' | 'does' | 'reports'
+  > & {
+    source?: 'builtin' | 'local'
+    skills?: readonly string[]
+  },
   overrides: Partial<BotProposal> = {}
 ): BotProposal {
+  const local = template.source === 'local'
   return {
     name: template.name,
     mascot: template.mascot,
@@ -80,6 +92,8 @@ export function templateProposal(
     does: template.does,
     reports: template.reports,
     templateId: template.id,
+    templateSource: template.source ?? 'builtin',
+    ...(local && template.skills?.length ? { templateSkills: [...template.skills] } : {}),
     ...overrides
   }
 }
@@ -120,10 +134,15 @@ export function proposalCreateParams(
   agent: BotAgent,
   target: ProposalCreateTarget
 ): BotCreateParams {
+  const local = proposal.templateSource === 'local'
   const template = botTemplate(proposal.templateId)
   const keepId =
-    !proposal.templateId || target.templatePackages || isLegacyBotTemplateId(proposal.templateId)
+    !proposal.templateId ||
+    local ||
+    target.templatePackages ||
+    isLegacyBotTemplateId(proposal.templateId)
   const seed = proposalSeed(keepId ? proposal : { ...proposal, templateId: undefined })
+  const templateSkills = target.skills ?? (local ? proposal.templateSkills : template?.skills) ?? []
   return {
     name: proposal.name.trim(),
     agent,
@@ -132,10 +151,10 @@ export function proposalCreateParams(
       : {}),
     ...(proposal.worktrees?.length ? { handOff: proposal.worktrees } : {}),
     seed,
-    ...(template && target.templatePackages
-      ? { fromTemplate: { id: template.id, skills: [...(target.skills ?? template.skills)] } }
+    ...((local || template) && target.templatePackages
+      ? { fromTemplate: { id: proposal.templateId!, skills: [...templateSkills] } }
       : {}),
-    ...(template && target.templateNameShown
+    ...(!local && template && target.templateNameShown
       ? { templateNameShown: target.templateNameShown }
       : {}),
     ...(target.fromOffer ? { fromOffer: target.fromOffer } : {})

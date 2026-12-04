@@ -7,6 +7,7 @@ import { runtimeBotChats } from '../../../bots/bot-chat-session'
 import { ownerOnly } from './bots-caller-gates'
 import { createBotFromShare } from '../../../bots/sharing/bot-share-create'
 import { botTemplateCreation, createBotFromTemplate } from '../../../bots/bot-template-create'
+import { loadLocalBotTemplateById } from '../../../bots/templates/bot-template-catalog'
 import { botShareCreateDeps } from './bots-share-create-deps'
 import { defineMethod, InvalidArgumentError } from '../core'
 
@@ -26,6 +27,10 @@ export const BOT_CREATE_METHOD = defineMethod({
       'A bot can’t create a bot. Propose one with `orca bot create --offer`; your owner creates it from the card.'
     )
     let bot
+    const templateDeps = {
+      ...botShareCreateDeps(runtime),
+      loadLocalTemplate: (id: string) => loadLocalBotTemplateById(id)
+    }
     if (fromShare) {
       bot = await createBotFromShare(botShareCreateDeps(runtime), { ...params, fromShare })
     } else if (fromOffer) {
@@ -34,7 +39,7 @@ export const BOT_CREATE_METHOD = defineMethod({
       }
       // A template offer is still made once per card, its package installed in that same step.
       const template = fromTemplate
-        ? botTemplateCreation(botShareCreateDeps(runtime), { ...params, fromTemplate })
+        ? botTemplateCreation(templateDeps, { ...params, fromTemplate })
         : null
       const made = await runtime.bots.createFromOffer(
         { ...(template?.params ?? params), fromOffer },
@@ -51,7 +56,7 @@ export const BOT_CREATE_METHOD = defineMethod({
       }
       bot = made.bot!
     } else if (fromTemplate) {
-      bot = await createBotFromTemplate(botShareCreateDeps(runtime), { ...params, fromTemplate })
+      bot = await createBotFromTemplate(templateDeps, { ...params, fromTemplate })
     } else {
       bot = await runtime.bots.create(params)
     }
@@ -62,9 +67,20 @@ export const BOT_CREATE_METHOD = defineMethod({
     // The bot speaks first: its first-run rules turn this into a greeting. Made for workspaces, it then
     // offers to take them over; made from another app's bot, its first turn brings that bot over; made
     // from a link, it says whose; made from a template, it says which.
+    let localTemplate: Awaited<ReturnType<typeof loadLocalBotTemplateById>> = null
+    if (fromTemplate) {
+      try {
+        localTemplate = await loadLocalBotTemplateById(fromTemplate.id)
+      } catch {
+        // Why: the bot exists already; a gone local template only changes its first line.
+        localTemplate = null
+      }
+    }
     const first = runtimeBotChats(runtime).sendToChat(
       bot.id,
-      handOff ? botMadeForWorkspacesKickoff(handOff) : botFirstKickoff(bot),
+      handOff
+        ? botMadeForWorkspacesKickoff(handOff)
+        : botFirstKickoff(bot, localTemplate?.view.name),
       'bot-created'
     )
     first.catch((error: unknown) => console.warn('[bots] first-run kickoff failed:', error))

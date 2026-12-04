@@ -43,6 +43,9 @@ export const BOT_TEMPLATE_SKILLS = [
 ] as const
 export type BotTemplateSkill = (typeof BOT_TEMPLATE_SKILLS)[number]
 
+/** Skills one template may bring: `bots.create`'s `fromTemplate.skills` accepts no more. */
+export const BOT_TEMPLATE_SKILLS_MAX = 32
+
 /** A schedule made with the bot, turned off. `rrule` is any schedule the scheduler parses (cron here). */
 export type BotTemplateSchedule = {
   id: string
@@ -85,6 +88,18 @@ export type BotTemplate = {
   needsSetup?: string
   /** Two lines of what such a bot posts. */
   example: readonly [string, string]
+}
+
+/** A built-in or local template, as the pages and creation read it. */
+export type BotTemplateView = Omit<BotTemplate, 'id' | 'skills' | 'example'> & {
+  id: string
+  skills: readonly string[]
+  example?: readonly [string, string]
+  source: 'builtin' | 'local'
+}
+
+export function builtinBotTemplateView(template: BotTemplate): BotTemplateView {
+  return { ...template, skills: [...template.skills], source: 'builtin' }
 }
 
 /** Connector names as product names; never translated. */

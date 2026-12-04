@@ -12,11 +12,14 @@ export type NewBotProposalDraft = Pick<BotProposal, 'watches' | 'does' | 'report
 export function NewBotProposalFields({
   draft,
   worktrees,
-  onChange
+  onChange,
+  readOnly = false
 }: {
   draft: NewBotProposalDraft
   worktrees: BotProposal['worktrees']
   onChange: (draft: NewBotProposalDraft) => void
+  /** A local template's words come from its file: shown, not edited here. */
+  readOnly?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const id = useId()
@@ -30,6 +33,7 @@ export function NewBotProposalFields({
         id={`${id}-${key}`}
         className={`${BARE_LINE_CLASS} text-pretty`}
         rows={1}
+        readOnly={readOnly}
         value={draft[key] ?? ''}
         onChange={(event) => onChange({ ...draft, [key]: event.target.value })}
       />
@@ -37,6 +41,14 @@ export function NewBotProposalFields({
   )
   return (
     <div className="space-y-4">
+      {readOnly ? (
+        <p className="text-xs text-muted-foreground">
+          {t(
+            'bots.new.localSoulNote',
+            "SOUL comes from this local template's file. Edit the file, or change it after creating the bot."
+          )}
+        </p>
+      ) : null}
       {field('watches', t('bots.new.watches', 'Watches'))}
       {field('does', t('bots.new.does', 'Does'))}
       {field('reports', t('bots.new.reports', 'Reports'))}

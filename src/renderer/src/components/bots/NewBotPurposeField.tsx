@@ -14,7 +14,8 @@ export function NewBotPurposeField({
   prefilled,
   tooLong,
   sentLength,
-  onChange
+  onChange,
+  readOnly = false
 }: {
   value: string
   /** A template's text: no counter until it is edited, since it is sent as the template wrote it. */
@@ -23,6 +24,8 @@ export function NewBotPurposeField({
   /** How long the purpose Create sends is; a cleared box sends a proposal's own. */
   sentLength: number
   onChange: (value: string) => void
+  /** A local template's SOUL.md is its own file: the identity is shown, not edited here. */
+  readOnly?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const counterId = useId()
@@ -38,6 +41,7 @@ export function NewBotPurposeField({
           )}
           rows={5}
           autoComplete="off"
+          readOnly={readOnly}
           aria-label={t('bots.new.purposeLabel', 'Identity')}
           aria-invalid={tooLong || undefined}
           aria-describedby={tooLong ? counterId : undefined}

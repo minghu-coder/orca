@@ -5,6 +5,9 @@ import type { DiskTable } from './workspace-layout-disk-fields'
 import { editorFileKey } from '../editor-tabs/workspace-layout-editor-tab-file'
 import { collectLayoutLeafIdsInOrder } from '../terminal-topology/terminal-pane-tree'
 import { paneKeyOf } from '../workspace-layout-model'
+import { stableJson } from '../../stable-json'
+
+export { stableJson }
 
 export type LayoutLoadChange = {
   /** A disk-field table name (workspace-layout-disk-fields.ts). */
@@ -130,17 +133,6 @@ export function diskRecords(session: WorkspaceSessionState): DiskRecords {
     closedTerminalTabTombstonesByTabId: unplacedClosed
   })
   return records
-}
-
-/** JSON with object keys sorted, so key order is not a change. */
-export function stableJson(value: unknown): string {
-  return JSON.stringify(value, (_key, inner: unknown) =>
-    inner && typeof inner === 'object' && !Array.isArray(inner)
-      ? Object.fromEntries(
-          Object.entries(inner).sort(([left], [right]) => left.localeCompare(right, 'en'))
-        )
-      : inner
-  )
 }
 
 export function diffStoredSession(

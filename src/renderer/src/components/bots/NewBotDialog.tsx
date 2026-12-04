@@ -31,7 +31,7 @@ import { NewBotPictureButton } from './NewBotPictureButton'
 import { useNewBotHostLooks, useNewBotPicture } from './use-new-bot-picture'
 import { followedByPicture, useNewBotDialogPicture } from './use-new-bot-generate-face'
 import { useNewBotAgentMenu } from './use-bot-agent-choices'
-import { useBotCreateHost } from './bot-create-hosts'
+import { proposalHosts, useBotCreateHost } from './bot-create-hosts'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -42,11 +42,14 @@ import { proposalCreateParams, type BotProposal } from '../../../../shared/bots/
 import { BOTS_TEMPLATES_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import { useBotHostHas } from '@/lib/bot-host-status'
 import { DEFAULT_BOT_AVATAR_COLOR } from '../../../../shared/bots/bot-avatar-color'
-import { botTemplate, type BotTemplateSkill } from '../../../../shared/bots/bot-templates'
+import {
+  botTemplate,
+  builtinBotTemplateView,
+  type BotTemplateView
+} from '../../../../shared/bots/bot-templates'
 import { botTemplateWord } from '../../../../shared/bots/bot-template-text'
-import { NewBotTemplateParts } from './NewBotTemplateParts'
+import { NewBotTemplateSection } from './NewBotTemplateParts'
 import type { BotCreateParams } from '../../../../shared/rpc-contract/bots-params'
-import { NewBotProposalFields, NewBotTakesOver } from './NewBotProposalFields'
 import { NewBotPurposeField } from './NewBotPurposeField'
 import { BARE_HEADING_CLASS, FIELD_ERROR, keyboardNavMarkerHandlers } from './new-bot-bare-fields'
 import { openBotTemplates } from './templates/bot-templates-open'
@@ -57,6 +60,7 @@ import {
   editedProposal,
   hasUnsavedNewBotDraft,
   identityTooLong,
+  initialTemplateSkills,
   shownDraft,
   shownTemplateIdentity
 } from './new-bot-draft'
@@ -81,6 +85,7 @@ export function NewBotDialog({
   agentAskedBy,
   takingOver,
   proposal,
+  templateView,
   fromOffer,
   origin,
   returnFocusTo,
@@ -108,6 +113,8 @@ export function NewBotDialog({
   /** A proposed bot (a template, a suggestion, a bot's card): prefills the dialog, and its purpose seeds
    *  the new bot's SOUL.md. Mount the dialog when it opens. */
   proposal?: BotProposal
+  /** The template `proposal` came from, local templates included; looked up from the built-ins when absent. */
+  templateView?: BotTemplateView
   /** The bot-create card the proposal came from: the new bot is recorded against it. */
   fromOffer?: BotCreateParams['fromOffer']
   /** Where the proposal came from ("From Support triage, for your work"), in place of the description. */
@@ -138,7 +145,9 @@ export function NewBotDialog({
   const [draft, setDraft] = useState(() => draftOf(proposal, initialPurpose))
   const shown = shownDraft(proposal, draft, t)
   const keepDraft = (next: typeof draft): void => setDraft(canonicalDraft(proposal, next, t))
-  const hostChoice = useBotCreateHost(open, hosts, offerHostId)
+  // A local template's files are only on one computer, so it can't be made anywhere else.
+  const allowedHosts = proposalHosts(hosts, proposal?.templateSource === 'local', offerHostId)
+  const hostChoice = useBotCreateHost(open, allowedHosts, offerHostId)
   const { hostId, blocked, label } = hostChoice.host
   const hostBots = useHostBots(hostId)
   const name = typedName ?? (fromShare ? freeBotName(fromShare.review.bot.name, hostBots) : '')
@@ -158,16 +167,15 @@ export function NewBotDialog({
     fromShare && sharedLook(fromShare.review)
   )
   const { intake, face } = useNewBotDialogPicture(picture, creating)
-  const shownIdentity = shownTemplateIdentity(proposal, t)
   const purposeTooLong = identityTooLong(proposal, draft, t)
   const nameInvalid = submitted && !trimmedName
   // From Bot templates itself (Blank bot), the row would only lead back to it.
   const fromTemplates = useAppStore((state) => state.activeModal === 'bot-templates')
-  // From a template: what it comes with, its skills kept unless switched off; an older host takes the seed only.
-  const template = botTemplate(proposal?.templateId)
+  const builtin = templateView ? null : botTemplate(proposal?.templateId)
+  const template = templateView ?? (builtin && builtinBotTemplateView(builtin))
   const templatePackages = useBotHostHas(hostId, BOTS_TEMPLATES_RUNTIME_CAPABILITY)
-  const [kept, setKept] = useState<ReadonlySet<BotTemplateSkill>>(
-    () => new Set(template?.skills ?? [])
+  const [kept, setKept] = useState<ReadonlySet<string>>(
+    () => new Set(initialTemplateSkills(proposal, template))
   )
 
   const hasUnsavedDraft = hasUnsavedNewBotDraft(
@@ -374,10 +382,11 @@ export function NewBotDialog({
               {fromShare ? null : (
                 <NewBotPurposeField
                   value={shown.purpose}
-                  prefilled={shownIdentity}
+                  prefilled={shownTemplateIdentity(proposal, t)}
                   tooLong={submitted && purposeTooLong}
                   sentLength={editedProposal(proposal, draft, trimmedName, t)?.purpose.length ?? 0}
                   onChange={(purpose) => keepDraft({ ...draft, purpose })}
+                  readOnly={template?.source === 'local' || proposal?.templateSource === 'local'}
                 />
               )}
             </div>
@@ -389,7 +398,7 @@ export function NewBotDialog({
               onSetupChange={agentSetup.setSetup}
               keptPermission={agentSetup.intent}
               chatDefault={agentSetup.chatDefault}
-              onAddHost={hosts ? undefined : setAddHostMode}
+              onAddHost={allowedHosts ? undefined : setAddHostMode}
               onManageHosts={handleManageHosts}
               showSubmitFeedback={submitted}
               agentAsked={
@@ -398,26 +407,18 @@ export function NewBotDialog({
                   : undefined
               }
             />
-            {template ? <NewBotTakesOver worktrees={proposal?.worktrees} /> : null}
-            {template ? (
-              <NewBotTemplateParts
-                template={template}
-                packages={templatePackages}
-                hostLabel={submitted && blocked ? undefined : label}
-                kept={kept}
-                onKeptChange={(skill, on) =>
-                  setKept(new Set(on ? [...kept, skill] : [...kept].filter((s) => s !== skill)))
-                }
-              />
-            ) : proposal ? (
-              <div className="border-t border-border pt-4">
-                <NewBotProposalFields
-                  draft={shown}
-                  worktrees={proposal.worktrees}
-                  onChange={(fields) => keepDraft({ ...draft, ...fields })}
-                />
-              </div>
-            ) : null}
+            <NewBotTemplateSection
+              template={template}
+              proposal={proposal}
+              draft={shown}
+              packages={templatePackages}
+              hostLabel={submitted && blocked ? undefined : label}
+              kept={kept}
+              onKeptChange={(skill, on) =>
+                setKept(new Set(on ? [...kept, skill] : [...kept].filter((s) => s !== skill)))
+              }
+              onDraftChange={(fields) => keepDraft({ ...draft, ...fields })}
+            />
           </div>
           <NewBotDialogFooter
             onTemplate={

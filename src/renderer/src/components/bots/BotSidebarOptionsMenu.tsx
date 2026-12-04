@@ -1,6 +1,10 @@
 import React from 'react'
-import { Moon, Pause } from 'lucide-react'
-import { DropdownMenuLabel, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
+import { Download, Moon, Pause, Upload } from 'lucide-react'
+import {
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator
+} from '@/components/ui/dropdown-menu'
 import { FilterToggleRow } from '@/components/sidebar/worktree-list/controls/FilterToggleRow'
 import { OptionChoiceSubmenu } from '@/components/sidebar/worktree-list/controls/OptionChoiceSubmenu'
 import { SidebarOptionsPopover } from '@/components/sidebar/worktree-list/controls/SidebarOptionsPopover'
@@ -11,6 +15,7 @@ import {
   countActiveBotSidebarFilters,
   type BotSidebarSortBy
 } from '../../../../shared/bots/bot-sidebar-view'
+import { openBotDirectoryExport, openBotDirectoryImport } from './directory/bot-directory-open'
 
 // Take the render's t: React Compiler caches the choices on their inputs, so module translate()
 // here kept the sort menu in the previous language after a switch.
@@ -81,6 +86,19 @@ export function BotSidebarOptionsMenu(): React.JSX.Element {
         checked={view.hideSleepingWorkers}
         onChange={(hideSleepingWorkers) => setView({ hideSleepingWorkers })}
       />
+      <DropdownMenuSeparator />
+      <DropdownMenuItem onSelect={openBotDirectoryExport}>
+        <span className="flex min-h-5 items-center gap-2">
+          <Upload className="size-3.5" />
+          {t('bots.directory.export.menu', 'Export bots to a folder…')}
+        </span>
+      </DropdownMenuItem>
+      <DropdownMenuItem onSelect={openBotDirectoryImport}>
+        <span className="flex min-h-5 items-center gap-2">
+          <Download className="size-3.5" />
+          {t('bots.directory.import.menu', 'Import bots from a folder…')}
+        </span>
+      </DropdownMenuItem>
     </SidebarOptionsPopover>
   )
 }

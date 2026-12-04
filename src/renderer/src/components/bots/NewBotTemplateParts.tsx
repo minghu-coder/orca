@@ -7,13 +7,15 @@ import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { BotAppBrandLogo, hasBotAppBrand } from './apps/BotAppBrandLogo'
-import {
-  BOT_CONNECTOR_NAMES,
-  type BotTemplate,
-  type BotTemplateSkill
-} from '../../../../shared/bots/bot-templates'
+import { BOT_CONNECTOR_NAMES, type BotTemplateView } from '../../../../shared/bots/bot-templates'
 import type { BotPackageConnector } from '../../../../shared/bots/bot-package'
+import type { BotProposal } from '../../../../shared/bots/bot-proposal'
 import { botTemplatePartWords } from '../../../../shared/bots/bot-template-text'
+import {
+  NewBotProposalFields,
+  NewBotTakesOver,
+  type NewBotProposalDraft
+} from './NewBotProposalFields'
 
 const appIcon = (kind: BotPackageConnector) =>
   hasBotAppBrand(kind) ? (
@@ -102,6 +104,20 @@ function PartRow({
   )
 }
 
+function OlderHostNote({ hostLabel }: { hostLabel: string }): React.JSX.Element {
+  const t = useTranslate()
+  const note = t(
+    'bots.new.parts.olderHost',
+    '{{host}} needs an Orca update to add skills and schedules',
+    { host: hostLabel }
+  )
+  return (
+    <p className="truncate text-xs text-muted-foreground" title={note}>
+      {note}
+    </p>
+  )
+}
+
 export function NewBotTemplateParts({
   template,
   packages,
@@ -109,30 +125,18 @@ export function NewBotTemplateParts({
   kept,
   onKeptChange
 }: {
-  template: BotTemplate
+  template: BotTemplateView
   /** The picked computer applies template packages (`bots.templates.v2`). */
   packages: boolean
   /** Omitted when the Computer field already explains the block. */
   hostLabel?: string
-  kept: ReadonlySet<BotTemplateSkill>
-  onKeptChange: (skill: BotTemplateSkill, on: boolean) => void
+  kept: ReadonlySet<string>
+  onKeptChange: (skill: string, on: boolean) => void
 }): React.JSX.Element | null {
   const t = useTranslate()
   const [row, setRow] = useState<HTMLDivElement | null>(null)
   if (!packages) {
-    if (!hostLabel) {
-      return null
-    }
-    const note = t(
-      'bots.new.parts.olderHost',
-      '{{host}} needs an Orca update to add skills and schedules',
-      { host: hostLabel }
-    )
-    return (
-      <p className="truncate text-xs text-muted-foreground" title={note}>
-        {note}
-      </p>
-    )
+    return hostLabel ? <OlderHostNote hostLabel={hostLabel} /> : null
   }
   const { skills, events, schedules, connectors } = template
   const words = botTemplatePartWords(template, t)
@@ -249,6 +253,57 @@ export function NewBotTemplateParts({
           ))}
         </PartsChip>
       ) : null}
+    </div>
+  )
+}
+
+/** The template part of New bot: a built-in's parts, or a local template's words shown read-only. */
+export function NewBotTemplateSection({
+  template,
+  proposal,
+  draft,
+  packages,
+  hostLabel,
+  kept,
+  onKeptChange,
+  onDraftChange
+}: {
+  template: BotTemplateView | null
+  proposal?: BotProposal
+  draft: NewBotProposalDraft
+  packages: boolean
+  hostLabel?: string
+  kept: ReadonlySet<string>
+  onKeptChange: (skill: string, on: boolean) => void
+  onDraftChange: (draft: NewBotProposalDraft) => void
+}): React.JSX.Element | null {
+  if (template?.source === 'builtin') {
+    return (
+      <>
+        <NewBotTakesOver worktrees={proposal?.worktrees} />
+        <NewBotTemplateParts
+          template={template}
+          packages={packages}
+          hostLabel={hostLabel}
+          kept={kept}
+          onKeptChange={onKeptChange}
+        />
+      </>
+    )
+  }
+  if (!proposal) {
+    return null
+  }
+  const local = template?.source === 'local' || proposal.templateSource === 'local'
+  return (
+    <div className="space-y-2 border-t border-border pt-4">
+      {local && !packages && hostLabel ? <OlderHostNote hostLabel={hostLabel} /> : null}
+      <NewBotProposalFields
+        draft={draft}
+        worktrees={proposal.worktrees}
+        readOnly={local}
+        onChange={onDraftChange}
+      />
     </div>
   )
 }

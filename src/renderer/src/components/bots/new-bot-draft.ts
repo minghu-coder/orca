@@ -7,7 +7,11 @@ import {
   proposalIdentity,
   type BotProposal
 } from '../../../../shared/bots/bot-proposal'
-import { botTemplate, type BotTemplateSkill } from '../../../../shared/bots/bot-templates'
+import {
+  botTemplate,
+  builtinBotTemplateView,
+  type BotTemplateView
+} from '../../../../shared/bots/bot-templates'
 import { botTemplateText } from '../../../../shared/bots/bot-template-text'
 import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import { finalSentenceStop, joinSentences } from '../../../../shared/text/sentence-joining'
@@ -19,9 +23,25 @@ export type NewBotDraft = NewBotProposalDraft & { purpose: string }
 const shownText = (text: string | undefined, t: Translate): string | undefined =>
   text === undefined ? undefined : botTemplateText(text, t)
 
+/** A local template's text comes from its files and is shown as written, never translated. */
+const isLocal = (proposal: BotProposal | undefined): boolean => proposal?.templateSource === 'local'
+
+/** The skills a new bot starts with: a local proposal's own, else the template's or the proposal's. */
+export function initialTemplateSkills(
+  proposal: BotProposal | undefined,
+  template: BotTemplateView | null | undefined
+): readonly string[] {
+  return proposal?.templateSource === 'local'
+    ? (proposal.templateSkills ?? [])
+    : (template?.skills ?? proposal?.templateSkills ?? [])
+}
+
 /** A template's identity box: what it watches, does and reports, one editable text. */
 export const templateIdentity = (proposal: BotProposal | undefined): string | undefined =>
-  (proposal && botTemplate(proposal.templateId) && proposalIdentity(proposal)) || undefined
+  (proposal &&
+    (isLocal(proposal) || botTemplate(proposal.templateId)) &&
+    proposalIdentity(proposal)) ||
+  undefined
 
 /** The identity box in the UI language: the template's lines translated, put together as sentences. */
 export function shownTemplateIdentity(
@@ -29,7 +49,7 @@ export function shownTemplateIdentity(
   t: Translate
 ): string | undefined {
   const identity = templateIdentity(proposal)
-  if (!proposal || identity === undefined) {
+  if (!proposal || identity === undefined || isLocal(proposal)) {
     return identity
   }
   const watches = shownText(proposal.watches, t)
@@ -76,7 +96,7 @@ export function shownDraft(
     return draft
   }
   const shown = (value: string | undefined, own: string | undefined): string | undefined =>
-    value !== undefined && value === own ? shownText(value, t) : value
+    value !== undefined && value === own ? (isLocal(proposal) ? value : shownText(value, t)) : value
   const identity = templateIdentity(proposal)
   return {
     purpose:
@@ -119,7 +139,7 @@ export function hasUnsavedNewBotDraft(
     typedName: string | null
     draft: NewBotDraft
     setupDirty: boolean
-    skills: ReadonlySet<BotTemplateSkill>
+    skills: ReadonlySet<string>
   },
   opened: {
     proposal: BotProposal | undefined
@@ -129,7 +149,11 @@ export function hasUnsavedNewBotDraft(
   }
 ): boolean {
   const initial = draftOf(opened.proposal, opened.initialPurpose)
-  const skills = botTemplate(opened.proposal?.templateId)?.skills ?? []
+  const template = botTemplate(opened.proposal?.templateId)
+  const skills = initialTemplateSkills(
+    opened.proposal,
+    template ? builtinBotTemplateView(template) : undefined
+  )
   return (
     current.setupDirty ||
     current.skills.size !== skills.length ||
@@ -197,8 +221,10 @@ export function editedProposal(
   if (proposal) {
     // Why: a line left as shown keeps the proposal's own words, so SOUL.md gets the English the
     // template was written in rather than its translation; an edited line keeps the owner's words.
+    const seen = (own: string | undefined): string | undefined =>
+      isLocal(proposal) ? own : shownText(own, t)
     const kept = (edited: string | undefined, own: string | undefined): string | undefined =>
-      own !== undefined && edited?.trim() === shownText(own, t)?.trim() ? own : edited
+      own !== undefined && edited?.trim() === seen(own)?.trim() ? own : edited
     return {
       ...proposal,
       ...trimmedDraft({
